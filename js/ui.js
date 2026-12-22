@@ -1,4 +1,4 @@
-import { say, canSay } from './voice.js';
+import { say, sayWith, canSay } from './voice.js';
 export const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 export const $ = (s, r = document) => r.querySelector(s);
 export const $$ = (s, r = document) => [...r.querySelectorAll(s)];
@@ -13,8 +13,8 @@ const I = {
   today: '<circle cx="12" cy="12" r="1.200" fill="currentColor"/><path d="M12 4c4 0 4 4 8 8-4 4-4 8-8 8s-4-4-8-8c4-4 4-8 8-8z"/>', path: '<path d="M6 20c0-5 12-4 12-9S9 8 9 4"/>', play: '<path d="M4 17l3.500-10h9L20 17"/><path d="M9 12h6"/>', book: '<path d="M12 6.500C9.500 4.800 6.500 4.500 4 5v13c2.500-.5 5.500-.2 8 1.500 2.500-1.700 5.500-2 8-1.500V5c-2.500-.5-5.500-.2-8 1.500zM12 6.500v13"/>', lock: '<rect x="6" y="11" width="12" height="8.500" rx="2"/><path d="M8.500 11V8a3.500 3.500 0 0 1 7 0v3"/>',
 };
 export const icon = n => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${I[n]}</svg>`;
-export const soundBtns = (lang, text, big) => canSay(lang, text) ? `<span class="snd${big ? ' big' : ''}"><button type="button" class="ib" data-say="${esc(text)}" data-l="${lang}" aria-label="Listen">${icon('sound')}</button><button type="button" class="ib" data-say="${esc(text)}" data-l="${lang}" data-slow="1" aria-label="Listen slowly">${icon('slow')}</button></span>` : '';
-document.addEventListener('click', e => { const b = e.target.closest?.('[data-say]'); if (b) { e.preventDefault(); say(b.dataset.l, b.dataset.say, !!b.dataset.slow); } });
+export const soundBtns = (lang, text, big, then) => canSay(lang, text) ? `<span class="snd${big ? ' big' : ''}"><button type="button" class="ib" data-say="${esc(text)}" data-l="${lang}"${then ? ` data-then="${esc(then)}"` : ''} aria-label="Listen">${icon('sound')}</button><button type="button" class="ib" data-say="${esc(text)}" data-l="${lang}" data-slow="1" aria-label="Listen slowly">${icon('slow')}</button></span>` : '';
+document.addEventListener('click', e => { const b = e.target.closest?.('[data-say]'); if (b) { e.preventDefault(); b.dataset.then ? sayWith(b.dataset.l, b.dataset.say, b.dataset.then) : say(b.dataset.l, b.dataset.say, !!b.dataset.slow); } });
 export const shuffle = a => { a = [...a]; for (let i = a.length - 1; i > 0; i--) { const j = Math.random() * (i + 1) | 0; [a[i], a[j]] = [a[j], a[i]]; } return a; };
 export const plural = (n, w, p = w + 's') => `${n} ${n === 1 ? w : p}`;
 let t; export function toast(m) { let el = $('#toast'); el.textContent = m; el.classList.add('on'); clearTimeout(t); t = setTimeout(() => el.classList.remove('on'), 3200); }

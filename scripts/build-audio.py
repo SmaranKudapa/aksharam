@@ -27,14 +27,24 @@ def speak(text, speed):
     a, z = 0, len(s)
     while a < z and abs(s[a]) < 200: a += 1
     while z > a and abs(s[z-1]) < 200: z -= 1
-    return pcm[max(0, a-400)*2:(z+900)*2]
+    return pcm[a*2:z*2]
+
+def stretch(pcm, k):
+    """Slow a clip down without changing its pitch."""
+    return subprocess.run(["ffmpeg", "-v", "error", "-f", "s16le", "-ar", str(RATE), "-ac", "1", "-i", "-", "-af", f"atempo={k}", "-f", "s16le", "-"], input=pcm, capture_output=True, check=True).stdout
+
+# Silence kept on both sides of every clip. Safari can place MP3 audio up to 0.05 s late, which used to clip short letters.
+PAD = b"\0\0" * int(RATE * .09)
 
 files, index = collections.OrderedDict(), {"te": {}, "sa": {}}
 for lang, f, text, spoken, long in json.loads(subprocess.check_output(["node", ROOT + "/scripts/list-audio.mjs"])):
-    pcm = speak(spoken, 125 if long else 110)
+    letter = f.endswith("letters.mp3")
+    pcm = speak(spoken, 80 if letter else 125 if long else 110)
+    if letter: pcm = stretch(pcm, .7)
     if len(pcm) < 2000: print("very short:", lang, text)
     buf = files.setdefault(f, bytearray(b"\0\0" * (RATE // 5)))
-    index[lang][text] = [f, round(len(buf) / 2 / RATE, 3), round(len(pcm) / 2 / RATE + .06, 3)]
+    pcm = PAD + pcm + PAD
+    index[lang][text] = [f, round(len(buf) / 2 / RATE, 3), round(len(pcm) / 2 / RATE + .05, 3)]
     buf += pcm + b"\0\0" * (RATE // 4)
 os.makedirs(ROOT + "/audio", exist_ok=True)
 for f, buf in files.items():

@@ -1,4 +1,4 @@
-import { LANGS, UNITS, READERS, TWINS, courseOrder, ofKind, item, alphabet, customItem, lookup } from './course.js';
+import { example, LANGS, UNITS, READERS, TWINS, courseOrder, ofKind, item, alphabet, customItem, lookup } from './course.js';
 import { romanize, bare, aksharas } from './script.js';
 import * as store from './store.js';
 import { plan, langs, reached, counts, known, lettersKnown, showRom, upcoming } from './plan.js';
@@ -193,7 +193,7 @@ function reader(el, r) {
 }
 function letterDialog(l, k) {
   const it = item(`${l}:L:${k}`), sg = item(`${l}:S:${k}`), ex = ofKind(l, ['W']).filter(w => w.text.includes(sg ? sg.sign : it.text)).slice(0, 3);
-  open(`<div class="dtop"><span class="face giant">${native(l, it.text)}</span><div><p class="rom">${esc(it.rom)}</p>${soundBtns(l, it.text)}</div></div><p class="mean">${mixed(it.hint)}${sg ? ` · ${native(l, sg.text)}` : ''}</p><div class="padbox"></div><button type="button" class="ib" id="dc" aria-label="Clear">${icon('undo')}</button>${ex.length ? `<div class="chips">${ex.map(chip).join('')}</div>` : ''}`);
+  open(`<div class="dtop"><span class="face giant">${native(l, it.text)}</span><div><p class="rom">${esc(it.rom)}</p>${soundBtns(l, it.text, false, example(it))}</div></div><p class="mean">${mixed(it.hint)}${sg ? ` · ${native(l, sg.text)}` : ''}</p><div class="padbox"></div><button type="button" class="ib" id="dc" aria-label="Clear">${icon('undo')}</button>${ex.length ? `<div class="chips">${ex.map(chip).join('')}</div>` : ''}`);
   const p = pad($('.padbox', dlg), { lang: l, guide: it.text }); $('#dc', dlg).onclick = () => p.clear();
 }
 

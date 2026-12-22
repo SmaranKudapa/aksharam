@@ -1,10 +1,10 @@
 // The practice screen: one question at a time, immediate feedback, misses come back a few questions later.
-import { LOOKALIKES, ofKind, lookup, item, READERS } from './course.js';
+import { example, LOOKALIKES, ofKind, lookup, item, READERS } from './course.js';
 import { romanize, aksharas, bare } from './script.js';
 import { state, card, grade, log, finishDay, save, daysDone, own, today, track } from './store.js';
 import { plan, steps, lettersKnown, showRom, known, reached, langs, upcoming } from './plan.js';
 import { pad, normalise, judge, fontsReady } from './ink.js';
-import { say, stop, canSay, check, canCheck, record, canRecord } from './voice.js';
+import { say, sayWith, stop, canSay, check, canCheck, record, canRecord } from './voice.js';
 import { picture, friend, stage } from './scene.js';
 import * as fx from './fx.js';
 import { STROKE_TIPS } from '../content/letters.js';
@@ -79,8 +79,8 @@ function choice(st, it, opts, face, onPick) {
   };
 }
 const ask = (st, html) => { st.innerHTML = html; };
-const say1 = it => it.kind === 'C' ? it.ex : it.text;
-const auto = it => { if (canSay(it.lang, say1(it))) say(it.lang, say1(it)); };
+const say1 = it => it.text, then1 = it => example(it);
+const auto = it => { if (canSay(it.lang, say1(it))) sayWith(it.lang, say1(it), then1(it)); };
 
 const R = {
   intro(st, it) {
@@ -90,7 +90,7 @@ const R = {
     const early = letter && ofKind(it.lang, ['L']).filter(x => known(x.id)).length < 3;
     ask(st, `<p class="q">New ${{ L: 'letter', S: 'vowel sign', M: 'mark', C: 'joined letter', W: 'word', X: 'sentence' }[it.kind]}</p>
       ${letter ? '' : `<div class="face ${W ? 'line' : ''}">${W ? W.map(w => `<button type="button" class="tap" data-w="${esc(w)}">${native(it.lang, w)}</button>`).join(' ') : native(it.lang, it.text)}</div>`}
-      <p class="rom${letter ? ' lead' : ''}">${esc(it.rom)}</p>${soundBtns(it.lang, say1(it), true)}
+      <p class="rom${letter ? ' lead' : ''}">${esc(it.rom)}</p>${soundBtns(it.lang, say1(it), true, then1(it))}
       <p class="mean">${letter ? mixed(it.hint) : esc(it.en)}${twin ? ` · ${native(other, twin.text)}` : ''}</p>${it.note ? `<p class="note">${mixed(it.note)}</p>` : ''}
       ${letter ? `<div class="padbox"></div>${early ? `<p class="tip">${STROKE_TIPS[it.lang]}</p>` : ''}` : ''}
       <div class="row end">${letter ? `<button type="button" class="ib" id="clr" aria-label="Clear">${icon('undo')}</button>` : ''}<button type="button" class="btn quiet" id="have">I know this</button><button type="button" class="btn" id="ok">Next</button></div>`);
@@ -105,7 +105,7 @@ const R = {
     choice(st, it, options(it, 'rom'), o => `<span>${esc(o.rom)}</span>`, (ok, o) => { auto(it); result(ok ? 3 : 1, { note: ok ? '' : `${native(it.lang, it.text)} <em>${esc(it.rom)}</em>, not ${native(it.lang, o.text)} <em>${esc(o.rom)}</em>` }); });
   },
   listen(st, it) {
-    ask(st, `<p class="q">Find this letter</p>${soundBtns(it.lang, say1(it), true)}<p class="rom">${it.kind === 'C' ? `${esc(it.rom)} in ${esc(romanize(it.ex))}` : esc(it.rom)}</p>`);
+    ask(st, `<p class="q">Find this letter</p>${soundBtns(it.lang, say1(it), true, then1(it))}<p class="rom">${it.kind === 'C' ? `${esc(it.rom)} in ${esc(romanize(it.ex))}` : esc(it.rom)}</p>`);
     choice(st, it, options(it, 'text'), o => native(it.lang, o.text), ok => result(ok ? 3 : 1, { note: ok ? '' : `${native(it.lang, it.text)} <em>${esc(it.rom)}</em>` })); auto(it);
   },
   mean(st, it) {
@@ -140,7 +140,7 @@ const R = {
   write(st, it) {
     const word = it.kind === 'W', cells = word ? aksharas(it.text) : [it.text]; if (cells.length > 4) return R.spell(st, it);
     let at = 0, tries = 0, worst = 4, helped = false; const set = 'LM'.includes(it.kind) ? ofKind(it.lang, ['L']).map(o => o.text) : null;
-    ask(st, `<p class="q">${word ? `Write “${esc(it.en)}”` : 'Write it'}</p><p class="rom lead">${esc(it.rom)}${it.kind === 'C' ? ` <small>as in ${esc(romanize(it.ex))}</small>` : ''}</p>${soundBtns(it.lang, say1(it))}
+    ask(st, `<p class="q">${word ? `Write “${esc(it.en)}”` : 'Write it'}</p><p class="rom lead">${esc(it.rom)}${it.kind === 'C' ? ` <small>as in ${esc(romanize(it.ex))}</small>` : ''}</p>${soundBtns(it.lang, say1(it), false, then1(it))}
       ${word ? `<div class="cells">${cells.map(() => '<span></span>').join('')}</div>` : ''}<div class="padbox"></div><p class="verdict" aria-live="polite"></p>
       <div class="row end"><button type="button" class="ib" id="un" aria-label="Undo">${icon('undo')}</button><button type="button" class="btn quiet" id="hint">Show me</button><button type="button" class="btn" id="chk">Check</button></div><button type="button" class="btn quiet" id="mine" hidden>Mine was right</button>`);
     const p = pad($('.padbox', st), { lang: it.lang }), v = $('.verdict', st);

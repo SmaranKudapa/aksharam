@@ -17,7 +17,7 @@ export const deviceVoice = lang => (lang === 'sa' && find('sa')) || find('te');
 export const voiceName = () => { const v = deviceVoice('te'); return v ? v.name : ''; };
 
 const audio = () => { ctx ||= new (globalThis.AudioContext || globalThis.webkitAudioContext)(); if (ctx.state !== 'running') ctx.resume(); return ctx; };
-export function stop() { synth?.cancel(); try { playing?.stop(); } catch { /* already ended */ } playing = null; }
+export function stop() { turn++; synth?.cancel(); try { playing?.stop(); } catch { /* already ended */ } playing = null; }
 
 async function clip([file, start, dur], rate) {
   const a = audio();
@@ -28,7 +28,7 @@ async function clip([file, start, dur], rate) {
 }
 
 export async function say(lang, text, slow = false) {
-  stop();
+  const keep = turn; stop(); turn = keep;
   const c = index[lang]?.[text], v = deviceVoice(lang), pref = state.set.voice;
   if (c && (c[3] || !v || pref === 'bundled')) { try { return await clip(c, slow ? .8 : 1); } catch { /* fall through to the device voice */ } }
   const use = v || (lang === 'sa' && find('hi')); if (!use || !synth) return;
@@ -37,6 +37,12 @@ export async function say(lang, text, slow = false) {
     const u = new SpeechSynthesisUtterance(lang === 'sa' && te ? toTelugu(text) : text.replace(/[।॥]/g, '.'));
     u.voice = use; u.lang = use.lang; u.rate = slow ? .6 : .85; u.onend = u.onerror = done; synth.speak(u);
   });
+}
+// A letter, a short breath, then a word that uses it. Anything else that speaks meanwhile cancels the rest.
+let turn = 0;
+export async function sayWith(lang, text, word) {
+  const mine = ++turn; await say(lang, text); if (!word || mine !== turn) return;
+  await new Promise(r => setTimeout(r, 250)); if (mine === turn) { await say(lang, word); }
 }
 export const canSay = (lang, text) => !!(index[lang]?.[text] || deviceVoice(lang) || (lang === 'sa' && find('hi')));
 

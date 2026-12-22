@@ -44,6 +44,20 @@ for (const lang of ['te', 'sa']) {
   });
 }
 
+// A word to hear after a letter, so the sound has somewhere to live: ka, then kalam.
+const examples = {};
+export function example(it) {
+  if (it.kind === 'C') return it.ex;
+  if (it.kind !== 'L' && it.kind !== 'S') return null;
+  if (!(it.id in examples)) {
+    const W = order[it.lang].filter(w => w.kind === 'W'), key = it.sign || it.text, vowelNext = /[\u0C3E-\u0C4D\u093E-\u094D]/;
+    const plain = w => { const i = w.text.indexOf(key); return i >= 0 && (it.sign || it.vowel || !vowelNext.test(w.text[i + 1] || '')) ? i : -1; };
+    const hits = W.filter(w => plain(w) >= 0).sort((a, b) => plain(a) - plain(b) || a.text.length - b.text.length);
+    examples[it.id] = hits[0]?.text || null;
+  }
+  return examples[it.id];
+}
+
 export const item = (id, custom) => items[id] || custom?.[id];
 export const courseOrder = order;
 export const ofKind = (lang, kinds) => order[lang].filter(i => kinds.includes(i.kind));
