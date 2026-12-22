@@ -1,5 +1,7 @@
 # Aksharam · అక్షరం · अक्षरम्
 
+**Try it: https://aksharam-teal.vercel.app**
+
 Learn to read, write and speak Telugu and Sanskrit, a few minutes a day. It runs in the browser, works offline once installed, and needs no account.
 
 Each language is its own track, with its own days, pace and world. Start with one and add the other whenever you like.
