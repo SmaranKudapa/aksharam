@@ -1,0 +1,148 @@
+// Handwriting: a drawing pad, and a check that compares your ink with the letter's centre line.
+export const FONT = { te: '"Anek Telugu"', sa: '"Anek Devanagari"' };
+const G = 64, PAD = 5;
+const cache = new Map();
+
+export const fontsReady = () => Promise.all(Object.entries(FONT).map(([l, f]) => document.fonts.load(`400 100px ${f}`, l === 'te' ? 'క' : 'क')));
+
+// Fit any shape to the same 64-pixel box, keeping its proportions.
+function fit(x0, y0, x1, y1) {
+  const s = (G - 2 * PAD) / Math.max(x1 - x0, y1 - y0, 1);
+  return { s, ox: (G - (x1 - x0) * s) / 2 - x0 * s, oy: (G - (y1 - y0) * s) / 2 - y0 * s };
+}
+
+function glyphBitmap(text, lang) {
+  const S = 220, c = document.createElement('canvas'); c.width = S * 3; c.height = S * 2;
+  const x = c.getContext('2d', { willReadFrequently: true });
+  x.font = `400 ${S * .7}px ${FONT[lang]}`; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(text, c.width / 2, c.height / 2);
+  const d = x.getImageData(0, 0, c.width, c.height).data;
+  let x0 = 1e9, y0 = 1e9, x1 = -1, y1 = -1;
+  for (let i = 0, n = c.width * c.height; i < n; i++) if (d[i * 4 + 3] > 90) { const px = i % c.width, py = (i / c.width) | 0; if (px < x0) x0 = px; if (px > x1) x1 = px; if (py < y0) y0 = py; if (py > y1) y1 = py; }
+  if (x1 < 0) return null;
+  const { s, ox, oy } = fit(x0, y0, x1, y1), g = new Uint8Array(G * G);
+  const small = document.createElement('canvas'); small.width = small.height = G;
+  const sx = small.getContext('2d', { willReadFrequently: true });
+  sx.imageSmoothingQuality = 'high'; sx.setTransform(s, 0, 0, s, ox, oy); sx.drawImage(c, 0, 0);
+  const e = sx.getImageData(0, 0, G, G).data;
+  for (let i = 0; i < G * G; i++) g[i] = e[i * 4 + 3] > 110 ? 1 : 0;
+  return g;
+}
+
+// Zhang-Suen thinning: reduce the letter to a one-pixel centre line.
+function thin(g) {
+  const at = (x, y) => (x < 0 || y < 0 || x >= G || y >= G ? 0 : g[y * G + x]);
+  for (let change = true; change;) {
+    change = false;
+    for (let step = 0; step < 2; step++) {
+      const kill = [];
+      for (let y = 0; y < G; y++) for (let x = 0; x < G; x++) {
+        if (!at(x, y)) continue;
+        const p = [at(x, y - 1), at(x + 1, y - 1), at(x + 1, y), at(x + 1, y + 1), at(x, y + 1), at(x - 1, y + 1), at(x - 1, y), at(x - 1, y - 1)];
+        const b = p.reduce((a, c) => a + c, 0); if (b < 2 || b > 6) continue;
+        let a = 0; for (let i = 0; i < 8; i++) if (!p[i] && p[(i + 1) % 8]) a++;
+        if (a !== 1) continue;
+        if (step ? p[0] * p[2] * p[6] || p[0] * p[4] * p[6] : p[0] * p[2] * p[4] || p[2] * p[4] * p[6]) continue;
+        kill.push(y * G + x);
+      }
+      for (const i of kill) g[i] = 0;
+      if (kill.length) change = true;
+    }
+  }
+  const pts = [];
+  for (let i = 0; i < G * G; i++) if (g[i]) pts.push([i % G, (i / G) | 0]);
+  return pts;
+}
+
+// Centre-line points plus the local direction of the line at each one.
+function shape(pts) {
+  const out = pts.map(([x, y]) => {
+    let xx = 0, yy = 0, xy = 0;
+    for (const [a, b] of pts) { const dx = a - x, dy = b - y; if (dx * dx + dy * dy <= 16) { xx += dx * dx; yy += dy * dy; xy += dx * dy; } }
+    return [x, y, Math.atan2(2 * xy, xx - yy)]; // doubled angle, so opposite directions count as the same
+  });
+  const xs = pts.map(p => p[0]), ys = pts.map(p => p[1]), x0 = Math.min(...xs), y0 = Math.min(...ys);
+  return { pts: out, x0, y0, w: Math.max(6, Math.max(...xs) - x0), h: Math.max(6, Math.max(...ys) - y0) };
+}
+
+function template(text, lang) {
+  const k = lang + text;
+  if (!cache.has(k)) { const b = glyphBitmap(text, lang), pts = b ? thin(b) : []; cache.set(k, pts.length ? shape(pts) : null); }
+  return cache.get(k);
+}
+
+// Turn raw pen strokes into the same kind of centre line.
+export function normalise(strokes) {
+  const all = strokes.flat(); if (all.length < 4) return null;
+  let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+  for (const [x, y] of all) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+  if (Math.max(x1 - x0, y1 - y0) < 12) return null;
+  const { s, ox, oy } = fit(x0, y0, x1, y1), g = new Uint8Array(G * G);
+  const dab = (x, y) => { for (let j = -2; j <= 2; j++) for (let i = -2; i <= 2; i++) { const a = Math.round(x) + i, b = Math.round(y) + j; if (i * i + j * j <= 4 && a >= 0 && b >= 0 && a < G && b < G) g[b * G + a] = 1; } };
+  for (const st of strokes) for (let i = 0; i < st.length; i++) {
+    const [x, y] = st[i], [px, py] = st[Math.max(0, i - 1)], n = Math.max(1, Math.ceil(Math.hypot(x - px, y - py) * s));
+    for (let k = 1; k <= n; k++) dab((px + (x - px) * k / n) * s + ox, (py + (y - py) * k / n) * s + oy);
+  }
+  const pts = thin(g); return pts.length > 5 ? shape(pts) : null;
+}
+
+// Share of points in a that have a partner in b: close by, and running the same way.
+const FREE = 1.5, TOL = 6, TURN = 3;
+function agree(a, b) {
+  let sum = 0;
+  for (const [x, y, t] of a) {
+    let m = 99;
+    for (const [u, v, r] of b) { const dx = u - x, dy = v - y, q = dx * dx + dy * dy; if (q < 64) { const c = Math.sqrt(q) + TURN * (1 - Math.cos(t - r)) / 2; if (c < m) m = c; } }
+    sum += Math.max(0, 1 - Math.max(0, m - FREE) / TOL);
+  }
+  return sum / a.length;
+}
+
+// 0 to 1. Needs both: the letter's line is covered, and little ink strays from it.
+// Writing a little wide or tall is fine: the ink may stretch by up to a third to fit.
+export function score(ink, text, lang) {
+  const t = template(text, lang); if (!ink || !t) return 0;
+  const lim = r => Math.min(1.34, Math.max(.75, r)), sx = lim(t.w / ink.w), sy = lim(t.h / ink.h);
+  const cx = t.x0 + t.w / 2, cy = t.y0 + t.h / 2, ix = ink.x0 + ink.w / 2, iy = ink.y0 + ink.h / 2;
+  const p = ink.pts.map(([x, y, a]) => [(x - ix) * sx + cx, (y - iy) * sy + cy, a]);
+  const cover = agree(t.pts, p), clean = agree(p, t.pts);
+  return 2 * cover * clean / (cover + clean || 1);
+}
+export const rank = (ink, list, lang) => list.map(text => ({ text, s: score(ink, text, lang) })).sort((a, b) => b.s - a.s);
+// Right letter: best match, or a near tie with it. Joined letters have no rivals list, so only the score counts.
+export function judge(ink, text, lang, rivals) {
+  const s = score(ink, text, lang); if (!rivals) return { ok: s >= .7, s };
+  const top = rank(ink, rivals, lang), best = top[0];
+  return { s, best, ok: best.text === text ? s >= .64 : s >= .74 && best.s - s < .05 };
+}
+
+// The pad itself.
+export function pad(el, { lang, guide = '', onInk } = {}) {
+  const c = document.createElement('canvas'); c.className = 'pad'; c.setAttribute('role', 'img'); c.setAttribute('aria-label', 'Drawing area. Write with a finger, pen or mouse.');
+  el.replaceChildren(c);
+  const x = c.getContext('2d'); let strokes = [], cur = null, g = guide;
+  const css = n => { c.style.color = `var(${n})`; return getComputedStyle(c).color; }; // canvas needs a resolved colour
+  function draw() {
+    const w = c.clientWidth, h = c.clientHeight, r = devicePixelRatio || 1; if (!w) return;
+    if (c.width !== Math.round(w * r)) { c.width = Math.round(w * r); c.height = Math.round(h * r); }
+    x.setTransform(r, 0, 0, r, 0, 0); x.clearRect(0, 0, w, h);
+    x.strokeStyle = css('--rule'); x.lineWidth = 1; x.setLineDash([4, 6]);
+    for (const k of [.24, .76]) { x.beginPath(); x.moveTo(0, h * k); x.lineTo(w, h * k); x.stroke(); }
+    x.setLineDash([]);
+    if (g) {
+      let size = h * .62; x.textAlign = 'center'; x.textBaseline = 'alphabetic'; x.fillStyle = css('--guide');
+      x.font = `400 ${size}px ${FONT[lang]}`;
+      let m = x.measureText(g); const tw = m.actualBoundingBoxLeft + m.actualBoundingBoxRight; if (tw > w * .8) { size *= w * .8 / tw; x.font = `400 ${size}px ${FONT[lang]}`; m = x.measureText(g); }
+      x.fillText(g, w / 2 + (m.actualBoundingBoxLeft - m.actualBoundingBoxRight) / 2, h / 2 + (m.actualBoundingBoxAscent - m.actualBoundingBoxDescent) / 2);
+    }
+    x.strokeStyle = css('--ink'); x.lineWidth = Math.max(7, w * .026); x.lineCap = x.lineJoin = 'round';
+    for (const s of strokes) { x.beginPath(); x.moveTo(...s[0]); for (let i = 1; i < s.length; i++) { const [a, b] = s[i - 1], [d, e] = s[i]; x.quadraticCurveTo(a, b, (a + d) / 2, (b + e) / 2); } x.lineTo(...s[s.length - 1]); x.stroke(); }
+  }
+  const pos = e => { const b = c.getBoundingClientRect(); return [e.clientX - b.left, e.clientY - b.top]; };
+  c.addEventListener('pointerdown', e => { e.preventDefault(); try { c.setPointerCapture(e.pointerId); } catch { /* synthetic pointer */ } cur = [pos(e)]; strokes.push(cur); draw(); });
+  c.addEventListener('pointermove', e => { if (!cur) return; for (const v of (e.getCoalescedEvents?.() || [])) cur.push(pos(v)); cur.push(pos(e)); draw(); });
+  const up = () => { if (cur) { cur = null; onInk?.(strokes); } };
+  c.addEventListener('pointerup', up); c.addEventListener('pointercancel', up);
+  c.addEventListener('touchmove', e => e.preventDefault(), { passive: false });
+  const ro = new ResizeObserver(draw); ro.observe(c);
+  return { get strokes() { return strokes; }, clear() { strokes = []; draw(); }, undo() { strokes.pop(); draw(); onInk?.(strokes); }, guide(t) { g = t; draw(); }, redraw: draw };
+}

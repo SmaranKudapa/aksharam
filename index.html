@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Aksharam</title>
+<meta name="claude:search" content="A daily practice app for learning to read, write and speak Telugu and Sanskrit. You answer short questions, trace and write letters by hand, listen, repeat aloud, and read small stories, with spaced repetition choosing the reviews. It looks like a red doorstep with a white rice-flour dot drawing that grows each day. A language course, flashcard trainer and script tutor.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="Learn to read, write and speak Telugu and Sanskrit, a few minutes a day. Free and open source.">
+<meta name="theme-color" content="#8c2a1f">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Aksharam">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+<a class="skip" href="#view">Skip to content</a>
+<header class="top"><a class="mark" href="#today"><span class="n te" lang="te">అక్షరం</span><span class="n sa" lang="sa">अक्षरम्</span></a>
+<nav aria-label="Main"><a href="#today">Today</a><a href="#path">Path</a><a href="#play">Play</a><a href="#library">Library</a></nav></header>
+<main id="view"><section class="hero"><div class="in"><div class="say"><h1>Aksharam</h1><p>Loading your practice…</p></div></div></section></main>
+<div id="session" hidden></div>
+<dialog id="dlg" aria-label="Letter"></dialog>
+<div id="toast" role="status"></div>
+<noscript><p style="padding:24px">Aksharam needs JavaScript to run its lessons.</p></noscript>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>

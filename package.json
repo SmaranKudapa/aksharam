@@ -1,0 +1,12 @@
+{
+  "name": "aksharam",
+  "version": "0.1.0",
+  "description": "Learn to read, write and speak Telugu and Sanskrit, a few minutes a day.",
+  "type": "module",
+  "license": "MIT",
+  "scripts": {
+    "start": "npx serve .",
+    "test": "node scripts/check.mjs",
+    "audio": "python3 scripts/build-audio.py"
+  }
+}
