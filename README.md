@@ -28,7 +28,7 @@ git clone https://github.com/SmaranKudapa/aksharam && cd aksharam
 npx serve .
 ```
 
-On iPhone, open the site in Safari, tap Share, then Add to Home Screen.
+To install on iPhone: open the site in Safari, tap Share, then Add to Home Screen. After that it works offline.
 
 ## How it is organized
 
