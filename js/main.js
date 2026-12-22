@@ -16,12 +16,16 @@ const MINS = [[5, '5'], [10, '10'], [20, '20'], [30, '30']];
 const chip = i => `<button type="button" class="chip" data-say="${esc(i.kind === 'C' ? i.ex : i.text)}" data-l="${i.lang}">${native(i.lang, i.text)}<small>${esc(i.rom)}</small></button>`;
 const tabs = (name, opts, cur) => `<div class="tabs" role="tablist">${opts.map(([v, t]) => `<button type="button" role="tab" aria-selected="${v === cur}" data-${name}="${v}">${t}</button>`).join('')}</div>`;
 
+// Safari and its Home Screen apps keep separate data, and Safari may clear a site after a week away.
+const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Mac/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+const install = () => ios && !navigator.standalone && !matchMedia('(display-mode: standalone)').matches && !globalThis.claude ? '<p class="install">To keep your progress, tap Share, then Add to Home Screen, and practice there.</p>' : '';
+
 // ---------- First visit: choose languages ----------
 function welcome() {
   const picked = []; let mins = 10;
   document.body.dataset.tab = 'welcome';
   view.innerHTML = `<section class="pick"><h1>What do you want to learn?</h1><div class="doors">${ALL.map(l => `<button type="button" class="door" data-track="${l}" data-l="${l}" aria-pressed="false"><span class="tick">${icon('check')}</span><span class="dart">${picture(l, 18, { fresh: true })}${friend(l)}</span><b>${LANGS[l].name}</b>${native(l, LANGS[l].own)}</button>`).join('')}</div>
-    <div class="pickbar">${seg('pm', 'Minutes a day', MINS, mins)}<button type="button" class="btn sun" id="go1" disabled>Choose one or both</button></div></section>`;
+    <div class="pickbar">${install()}${seg('pm', 'Minutes a day', MINS, mins)}<button type="button" class="btn sun" id="go1" disabled>Choose one or both</button></div></section>`;
   $$('.door').forEach(b => { b.onclick = () => {
     const l = b.dataset.l, k = picked.indexOf(l); if (k < 0) { picked.push(l); say(l, l === 'te' ? 'నమస్కారం' : 'नमस्ते'); } else picked.splice(k, 1);
     $$('.door').forEach(d => { const on = picked.includes(d.dataset.l); d.setAttribute('aria-pressed', on); $('.friend', d).classList.toggle('happy', on); });
@@ -48,7 +52,7 @@ function home() {
   view.innerHTML = `<section class="scene"><div class="pic">${picture(l, n)}</div>
     <div class="side"><div class="greet">${friend(l, done ? 'happy' : '')}<button type="button" class="bubble" id="hi">${native(l, hi.text)}<small hidden>${esc(hi.en)}</small></button></div>
       <h1>${done ? 'Done for today' : `Day ${n + 1}`}</h1>${week()}
-      <button type="button" class="btn sun" id="start">${done ? 'One more round' : 'Start'}<small>${p.mins} min</small></button>
+      <button type="button" class="btn sun" id="start">${done ? 'One more round' : 'Start'}<small>${p.mins} min</small></button>${install()}
       ${done && soon.length ? `<div class="soon"><span>Tomorrow</span>${soon.map(i => native(l, i.text)).join('')}</div>` : ''}</div></section>
   ${shelf.length ? `<section class="band shelf" aria-label="Finished">${shelf.map(x => `<span>${x}</span>`).join('')}</section>` : ''}
   <section class="band" aria-label="Units"><div class="units">${UNITS[l].map((U, i) => {
@@ -209,5 +213,6 @@ addEventListener('hashchange', () => { route(); scrollTo(0, 0); });
 addEventListener('open-reader', e => { sub.lib = 'stories'; sub.reader = e.detail; if (location.hash === '#library') route(); else location.hash = 'library'; });
 $('#gear').innerHTML = icon('gear'); $('#gear').onclick = settings;
 $$('nav a').forEach(a => a.insertAdjacentHTML('afterbegin', icon({ home: 'home', play: 'play', library: 'book' }[a.hash.slice(1)])));
-store.load(); store.onSync(() => { if ($('#session').hidden && !dlg.open) route(); }); route(); store.connectCloud();
+addEventListener('not-saved', () => toast('Progress can’t be saved here. Turn off Private Browsing.'));
+await store.load(); store.onSync(() => { if ($('#session').hidden && !dlg.open) route(); }); route(); store.connectCloud();
 if ('serviceWorker' in navigator && location.protocol === 'https:' && !globalThis.claude && !/claude/.test(location.hostname)) navigator.serviceWorker.register('sw.js').catch(() => {});

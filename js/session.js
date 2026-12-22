@@ -10,16 +10,18 @@ import * as fx from './fx.js';
 import { STROKE_TIPS } from '../content/letters.js';
 import { $, $$, esc, native, mixed, icon, soundBtns, shuffle, toast } from './ui.js';
 
-let host, q, i, t0, onExit, tally, answered, total, run, hop;
+let host, q, i, t0, onExit, tally, answered, total, run, hop, wasDone;
 const QUICK = ['read', 'listen', 'mean', 'heard', 'choose', 'cloze'];
 
 export function start(el, exit, extra) {
-  host = el; onExit = exit; q = steps(plan(extra)); i = 0; answered = run = 0; total = q.length; tally = {};
+  host = el; onExit = exit; q = steps(plan(extra)); i = 0; answered = run = 0; wasDone = !!track().days[today()]?.done; total = q.length; tally = {};
   if (!q.length) { toast('Nothing left for now.'); return false; }
   host.hidden = false; document.body.classList.add('busy');
   host.innerHTML = `<header class="sbar"><button type="button" class="ib" id="quit" aria-label="Stop practicing">${icon('close')}</button><div class="meter" role="progressbar" aria-label="Progress" aria-valuemin="0" aria-valuemax="100"><i></i></div><span id="slang"></span></header><main id="stage" tabindex="-1"></main><footer id="fb" aria-live="polite"></footer>`;
   $('#quit', host).onclick = quit; fontsReady().then(show); return true;
 }
+// iPhones close background apps without warning, so bank the day as soon as the app is hidden.
+document.addEventListener('visibilitychange', () => { if (document.hidden && host && !host.hidden && answered >= total / 2 && answered > 5) finishDay(); });
 function quit() { stop(); clearTimeout(hop); if (answered >= total / 2 && answered > 5) finishDay(); close(); }
 function close() { host.hidden = true; host.innerHTML = ''; document.body.classList.remove('busy'); onExit(); }
 
@@ -227,7 +229,7 @@ function mic(box, v, it) {
 }
 
 function finish() {
-  const lang = langs()[0], first = !track().days[today()]?.done; finishDay(); $('.meter i', host).style.width = '100%'; fx.cheer();
+  const lang = langs()[0], first = !wasDone; finishDay(); $('.meter i', host).style.width = '100%'; fx.cheer();
   const ids = Object.keys(tally), fresh = ids.map(id => item(id, own())).filter(x => x && q.some(s => s.it.id === x.id && s.isNew) && x.kind !== 'G'), whole = first && stage(daysDone()).done === 0;
   const story = READERS[lang].filter(r => r.unit < reached(lang) && !state.read[r.id])[0], soon = upcoming(lang, 12).filter(x => x.kind !== 'G' && x.kind !== 'X').slice(0, 3);
   const st = $('#stage', host); st.className = 'st-end'; $('#fb', host).className = ''; $('#fb', host).innerHTML = ''; $('#slang', host).textContent = '';

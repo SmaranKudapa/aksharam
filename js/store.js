@@ -48,14 +48,24 @@ export function eraseTrack(l) {
   state.set.active = Object.keys(state.tracks)[0] || null; save();
 }
 
-export function load() {
-  try { const s = localStorage.getItem(KEY); if (s) state = hydrate(JSON.parse(s)); } catch { /* private mode: progress lasts for this visit */ }
+// Saved twice: localStorage (instant) and IndexedDB (a spare copy if the first is ever lost or damaged).
+const idb = (mode, f) => new Promise((ok, no) => {
+  const o = indexedDB.open('aksharam', 1); o.onupgradeneeded = () => o.result.createObjectStore('kv'); o.onerror = () => no(o.error);
+  o.onsuccess = () => { const t = o.result.transaction('kv', mode), r = f(t.objectStore('kv')); t.oncomplete = () => { ok(r.result); o.result.close(); }; t.onerror = t.onabort = () => { no(t.error); o.result.close(); }; };
+});
+export async function load() {
+  let s = null; try { s = localStorage.getItem(KEY); if (s) state = hydrate(JSON.parse(s)); } catch { s = null; }
+  if (!s) try { const spare = await Promise.race([idb('readonly', x => x.get(KEY)), new Promise(r => setTimeout(r, 1500))]); if (spare) { state = hydrate(JSON.parse(spare)); localStorage.setItem(KEY, spare); } } catch { /* no spare copy */ }
+  navigator.storage?.persist?.().catch(() => {}); // ask the browser never to clear this site
 }
+let warned = false;
 export function save() {
-  state.at = Date.now();
-  try { localStorage.setItem(KEY, JSON.stringify(state)); } catch { /* storage full or blocked */ }
+  state.at = Date.now(); const s = JSON.stringify(state); let kept = true;
+  try { localStorage.setItem(KEY, s); } catch { kept = false; }
+  try { idb('readwrite', x => x.put(s, KEY)).catch(() => { if (!kept) lost(); }); } catch { if (!kept) lost(); }
   if (cloud) { clearTimeout(timer); timer = setTimeout(push, 2500); }
 }
+function lost() { if (!warned) { warned = true; dispatchEvent(new Event('not-saved')); } }
 async function push() { try { await cloud.set({ s: JSON.stringify(state), at: state.at }); } catch { /* stays local; next save retries */ } }
 
 export async function connectCloud() {
