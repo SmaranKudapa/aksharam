@@ -1,7 +1,7 @@
 @font-face{font-family:"Anek Latin";src:url(../fonts/latin.woff2);font-weight:100 800;font-display:swap;unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212}
 @font-face{font-family:"Anek Latin";src:url(../fonts/latin-ext.woff2);font-weight:100 800;font-display:swap;unicode-range:U+0100-02BA,U+02BD-02C5,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF}
-@font-face{font-family:"Noto Sans Telugu";src:url(../fonts/telugu.woff2);font-weight:100 900;font-display:swap;unicode-range:U+0C00-0C7F,U+200C-200D,U+25CC,U+0964-0965}
-@font-face{font-family:"Noto Sans Devanagari";src:url(../fonts/devanagari.woff2);font-weight:100 900;font-display:swap;unicode-range:U+0900-097F,U+200C-200D,U+25CC,U+1CD0-1CF9}
+@font-face{font-family:"Noto Sans Telugu";src:url(../fonts/noto-sans-telugu.woff2);font-weight:100 900;font-display:swap;unicode-range:U+0C00-0C7F,U+200C-200D,U+25CC,U+0964-0965}
+@font-face{font-family:"Noto Sans Devanagari";src:url(../fonts/noto-sans-devanagari.woff2);font-weight:100 900;font-display:swap;unicode-range:U+0900-097F,U+200C-200D,U+25CC,U+1CD0-1CF9}
 
 /* Telugu: red-oxide doorstep, rice flour, turmeric. Sanskrit: lotus pond at dusk. */
 :root{color-scheme:light dark;
@@ -10,7 +10,7 @@
 --act:light-dark(#8c2a1f,#ffc02e);--on:light-dark(#fff,#2b100c);--te:light-dark(#d98600,#ffb52b);--sa:light-dark(#0b7285,#4cc3d6);
 --good:light-dark(#0b6b3a,#7fd6a1);--goodbg:light-dark(#dff3e6,#143524);--bad:light-dark(#a3123f,#ff9db5);--badbg:light-dark(#fde3ea,#451525);
 --guide:light-dark(#f0cdc5,#5d3a34);--rule:light-dark(#eed8d2,#46302c);
-font-family:"Anek Latin",system-ui,sans-serif}
+font-family:"Anek Latin","Noto Sans Telugu","Noto Sans Devanagari",system-ui,sans-serif}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 html{scroll-padding-top:16px;-webkit-text-size-adjust:100%}
@@ -22,7 +22,7 @@ p{margin:0;text-wrap:pretty}a{color:inherit}
 button,input,select,textarea{font:inherit;color:inherit}
 button{cursor:pointer;touch-action:manipulation}button:disabled{cursor:default}
 :focus-visible{outline:3px solid var(--sa);outline-offset:2px}main:focus,#stage:focus{outline:0}
-.n{line-height:1.35}.n.te{font-family:"Noto Sans Telugu",sans-serif}.n.sa{font-family:"Noto Sans Devanagari",sans-serif}
+.n{line-height:1.35}.n.te{font-family:"Noto Sans Telugu","Anek Latin",sans-serif}.n.sa{font-family:"Noto Sans Devanagari","Anek Latin",sans-serif}
 .i{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round;flex:none}
 .skip{position:absolute;left:-999px}.skip:focus{left:8px;top:8px;background:var(--bg);padding:10px;z-index:9}
 .mean{color:var(--mute);max-width:66ch}.rom{color:var(--mute);font-style:italic}
