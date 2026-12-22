@@ -53,4 +53,7 @@ export const parts = t => [...new Set([...t].filter(ch => {
   return b && k !== 0x4d && k !== 0x64 && k !== 0x65;
 }))];
 
+// Joined consonants in a text: అమ్మ has మ్మ.
+export const clusters = t => t.match(/[\u0C15-\u0C39](?:\u0C4D[\u0C15-\u0C39])+|[\u0915-\u0939](?:\u094D[\u0915-\u0939])+/g) || [];
+
 export const bare = t => t.replace(/[।॥.,?!“”"]/g, '').trim();

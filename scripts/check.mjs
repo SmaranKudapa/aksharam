@@ -1,6 +1,7 @@
 // Checks the course content and the scheduler. Run with: npm test
 import { readFileSync } from 'node:fs';
-import { courseOrder, UNITS, READERS } from '../js/course.js';
+import { courseOrder, letterOrder, UNITS, READERS } from '../js/course.js';
+import { ORDER } from '../content/letters.js';
 import { aksharas, parts, romanize } from '../js/script.js';
 import { review, interval } from '../js/fsrs.js';
 let bad = 0; const fail = (...m) => { bad++; console.error('✗', ...m); };
@@ -13,6 +14,9 @@ for (const l of ['te', 'sa']) {
     if (i.kind === 'W' && aksharas(i.text).join('') !== i.text.replace(/ /g, '')) fail(i.id, 'cannot be split into tiles');
     if (i.kind !== 'G' && !audio[l][i.kind === 'C' ? i.ex : i.text]) fail(i.id, 'has no audio. Run: npm run audio');
   }
+  const seq = ORDER[l].split(' '), strokes = JSON.parse(readFileSync(new URL('../content/strokes.json', import.meta.url)))[l];
+  if (new Set(seq).size !== seq.length || seq.length !== letterOrder[l].length || letterOrder[l].some(i => !seq.includes(i.text))) fail(l, 'ORDER in letters.js does not match the letters');
+  for (const i of letterOrder[l]) if (i.kind !== 'C' && !strokes[i.text]?.s.length) fail(i.id, 'has no pen strokes');
   UNITS[l].forEach((u, n) => {
     for (const d of u.grammar.d) if (!d[0].includes('___') || d[2].length !== 2 || d[2].includes(d[1])) fail(l, 'unit', n + 1, 'drill is malformed:', d[0]);
     const have = new Set(all.filter(x => 'LSM'.includes(x.kind) && x.unit <= Math.max(10, n + 1)).flatMap(x => parts(x.text)));

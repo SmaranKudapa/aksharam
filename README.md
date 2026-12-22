@@ -13,6 +13,9 @@ A missed day never undoes anything.
 
 ## How it teaches
 
+- **Letters first, slowly.** Two or three new letters a day at the 5 and 10 minute settings. Each one is watched, traced, traced again on a fainter guide, written from memory, heard, and picked out of a crowd, nine turns spread over the session. New letters wait if the last ones have not settled.
+- **No word before its letters.** A word appears only once you have learned every letter in it, and you read it before you hear it. The letter order is chosen to open up real words early.
+- **Watch the pen.** Every letter and vowel sign has an animation of how it is drawn. The pencil button shows it at any time.
 - **Handwriting.** You trace, then write from memory, and the app compares your strokes with the letter's shape. In a study of adults learning Arabic letters, the group that wrote by hand learned fastest ([Wiley and Rapp, 2021](https://pmc.ncbi.nlm.nih.gov/articles/PMC8641140)).
 - **Speaking.** Listen, repeat, then check your speech or record yourself.
 - **Spaced review.** [FSRS-6](https://github.com/open-spaced-repetition/fsrs4anki/wiki/The-Algorithm) picks what to review. New items shrink when reviews pile up, so sessions keep their length.
@@ -39,7 +42,8 @@ To install on iPhone: open the site in Safari, tap Share, then Add to Home Scree
 | `content/` | The course: letters, words, sentences, grammar, readings |
 | `js/plan.js` | What today's practice contains and which question type each item gets |
 | `js/fsrs.js` | The review scheduler |
-| `js/ink.js` | The drawing pad and handwriting check |
+| `js/ink.js` | The drawing pad, pen animation and handwriting check |
+| `content/strokes.json` | Pen paths for each letter, built by `scripts/strokes/` |
 | `js/voice.js` | Playback, speech check, recording |
 | `js/scene.js` | The muggu, the lotus and the two companions |
 | `js/fx.js` | Answer sounds, tuned to raga Mohanam |
@@ -51,6 +55,7 @@ To install on iPhone: open the site in Safari, tap Share, then Add to Home Scree
 
 - **Some audio is still a computer voice.** Every single letter and most Telugu words are real recordings. Sanskrit words, many verb forms and many sentences fall back to the device's Telugu voice or eSpeak NG. Human recordings are very welcome.
 - **The course was drafted with AI help and needs review by fluent speakers.** Please open an issue for anything that sounds off.
+- **Stroke order needs a teacher's eye.** The pen paths were routed by hand along common lines (for Devanagari: body, vertical, headline). Schools and families differ, and no fluent writer has reviewed them yet. Joined letters are shown as their separate letters.
 - The handwriting check looks at shape, not stroke order.
 - Speech checking uses the browser's Telugu recognizer, for Sanskrit as well, so treat it as a hint. It may be missing in an installed iPhone app.
 
@@ -62,4 +67,4 @@ Real voices come from [Lingua Libre](https://lingualibre.org) through Wikimedia 
 
 ## License
 
-Code and course content: MIT. Anek fonts by Ek Type: SIL Open Font License (`fonts/OFL.txt`).
+Code and course content: MIT. Noto Sans Telugu and Noto Sans Devanagari by the Noto Project, and Anek Latin by Ek Type: SIL Open Font License (`fonts/OFL.txt`).

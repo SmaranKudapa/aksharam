@@ -1,67 +1,103 @@
 // Decides what today's practice contains, and which kind of question each item gets.
-import { courseOrder, item, ofKind } from './course.js';
+// Letters come first and come slowly. A word appears only when every letter in it has been learned.
+import { courseOrder, letterOrder, item, ofKind, lookup } from './course.js';
 import { state, card, own, today, track } from './store.js';
-import { parts } from './script.js';
+import { parts, clusters, bare } from './script.js';
 
 export const langs = () => [state.set.active];
 export const known = id => !!state.cards[id];
+export const isLetter = it => 'LSMC'.includes(it.kind);
 
-// Which letters have been introduced. Romanization fades word by word as this fills up.
+// Everything the learner has been taught to read: letters, vowel signs, and joined letters.
 export function lettersKnown(lang) {
-  const s = new Set();
-  for (const i of ofKind(lang, ['L', 'S', 'M'])) if (known(i.id)) parts(i.sign || i.text).forEach(p => s.add(p));
+  const s = new Set(); s.joined = 0;
+  for (const i of letterOrder[lang]) if (known(i.id)) { if (i.kind === 'C') { s.add(i.text); s.joined++; } else parts(i.sign || i.text).forEach(p => s.add(p)); }
   return s;
 }
-export function canRead(it, have = lettersKnown(it.lang)) { return parts(it.text).every(p => have.has(p)); }
+const taught = Object.fromEntries(['te', 'sa'].map(l => [l, new Set(ofKind(l, ['C']).map(i => i.text))]));
+// Rare joined letters have no lesson of their own; they are fair game after six others.
+export function canRead(it, have = lettersKnown(it.lang)) { return parts(it.text).every(p => have.has(p)) && clusters(it.text).every(c => have.has(c) || (!taught[it.lang].has(c) && have.joined > 5)); }
 export const showRom = (it, have) => state.set.rom === 'always' || (state.set.rom === 'auto' && !canRead(it, have));
+
+const share = (list, f) => list.length ? list.filter(f).length / list.length : 1;
+const unitWords = (lang, u) => share(courseOrder[lang].filter(i => i.kind === 'W' && i.unit === u), i => known(i.id));
+const wordsIn = (lang, t) => share(bare(t).split(/\s+/), w => { const g = lookup(lang, w); return g && known(`${lang}:W:${g.base}`); });
+function ready(it, have) {
+  if (it.kind === 'W') return canRead(it, have);
+  if (it.kind === 'G') return unitWords(it.lang, it.unit) >= .6;
+  return canRead(it, have) && (wordsIn(it.lang, it.text) >= .6 || unitWords(it.lang, it.unit) >= .9);
+}
+export const storyReady = r => { const l = r.id.slice(0, 2), have = lettersKnown(l), t = r.lines.map(x => x[0]).join(' '); return canRead({ lang: l, text: t }, have) && wordsIn(l, t) >= .5; };
+export const reached = lang => { for (let u = 1; u <= 20; u++) if (share(courseOrder[lang].filter(i => i.unit === u && !isLetter(i)), i => known(i.id)) < .7) return u; return 21; };
 
 export function due(now = Date.now()) {
   const mine = own(), L = langs();
   return Object.entries(state.cards).filter(([, c]) => c.due <= now).map(([id, c]) => ({ it: item(id, mine), c })).filter(x => x.it && L.includes(x.it.lang))
     .sort((a, b) => (a.c.due - b.c.due) || (a.c.s - b.c.s));
 }
-export function upcoming(lang, n) {
-  const mine = Object.values(own()).filter(i => i.lang === lang && !known(i.id));
-  return [...mine.slice(0, 2), ...courseOrder[lang].filter(i => !known(i.id))].slice(0, n);
+const nextLetters = lang => letterOrder[lang].filter(i => !known(i.id));
+function nextWords(lang) {
+  const have = lettersKnown(lang), mine = Object.values(own()).filter(i => i.lang === lang && !known(i.id));
+  return [...mine, ...courseOrder[lang].filter(i => !isLetter(i) && !known(i.id) && ready(i, have))];
 }
-export const reached = lang => { const next = courseOrder[lang].find(i => !known(i.id)); return next ? next.unit : 21; };
+export const upcoming = (lang, n) => [...nextLetters(lang).slice(0, Math.max(1, n - 1)), ...nextWords(lang).filter(i => i.kind === 'W')].slice(0, n);
 
-// Reviews first. New material shrinks when reviews pile up, so the day stays the length you chose.
-const REVIEW = 12, NEW = 45; // seconds one item takes in a session, start to finish
+// New things per day. A new letter gets nine turns in its first session, so a few is plenty.
+const LETTERS = { 5: 2, 10: 3, 20: 5, 30: 6 }, WORDS = { 5: 1, 10: 2, 20: 4, 30: 6 }, SHAKY = 3; // SHAKY: memory likely to fade within three days
+const SEC = { letter: 95, word: 55, review: 10, shaky: 28 };
+const cost = it => isLetter(it) ? SEC.letter : SEC.word;
+const shaky = ({ it, c }) => isLetter(it) && c.s < SHAKY;
 export function plan(extra = false) {
-  const { mins, days } = track(), T = mins * 60, all = due(), lang = state.set.active;
-  const reviews = all.slice(0, Math.max(6, Math.floor(T * .75 / REVIEW)));
-  const room = Math.min(Math.round(mins * .8), Math.floor((T - reviews.length * REVIEW) / NEW)) - (extra ? 0 : days[today()]?.fresh || 0);
-  const news = upcoming(lang, Math.max(all.length > reviews.length ? 0 : 1, room));
-  return { reviews, news, mins: Math.max(1, Math.round((reviews.length * REVIEW + news.length * NEW) / 60)) };
+  const { mins, days } = track(), T = mins * 60, lang = state.set.active, all = due(), sum = (l, f) => l.reduce((a, b) => a + f(b), 0), rev = r => shaky(r) ? SEC.shaky : SEC.review;
+  const reviews = []; let t = 0; for (const r of all) { if (t + rev(r) > T * .75 && reviews.length > 5) break; reviews.push(r); t += rev(r); }
+  let news = [];
+  if (extra && reviews.length < 8) { // another round: strengthen the weakest, add nothing new
+    const have = new Set(reviews.map(r => r.it.id)), mine = own();
+    reviews.push(...Object.entries(state.cards).filter(([id]) => id.startsWith(lang) && !have.has(id)).sort((a, b) => a[1].s - b[1].s).slice(0, 10 - reviews.length).map(([id, c]) => ({ it: item(id, mine), c })).filter(r => r.it)); t = sum(reviews, rev);
+  } else if (!extra) {
+    const L = nextLetters(lang), W = nextWords(lang), weak = letterOrder[lang].filter(i => (card(i.id)?.s ?? 99) < SHAKY).length;
+    let n = Math.max(0, LETTERS[mins] - Math.max(0, weak - LETTERS[mins])); // letters that have not settled hold new ones back
+    let w = L.length ? WORDS[mins] : WORDS[mins] * 2; if (W.length && n > 2) n = Math.ceil(n * .67);
+    const fresh = days[today()]?.fresh || 0; n = Math.max(0, n - fresh); w = Math.max(0, w - Math.max(0, fresh - LETTERS[mins]));
+    const talk = W.filter(i => 'XG'.includes(i.kind)).slice(0, Math.ceil(w / 2)), words = W.filter(i => i.kind === 'W').slice(0, w - Math.min(talk.length, Math.floor(w / 2)));
+    news = [...L.slice(0, n), ...[...words, ...talk].slice(0, w)];
+    while (news.length > 1 && t + sum(news, cost) > T * 1.1) news.pop();
+    if (all.length > reviews.length) news = news.slice(0, 1);
+  }
+  return { reviews, news, mins: Math.max(1, Math.round((t + sum(news, cost)) / 60)) };
 }
 
 // Harder question types unlock as the memory gets stronger.
 export function reviewType(it, c, have) {
   const s = c.s, k = c.n;
   if (it.kind === 'G') return 'cloze';
-  if ('LSMC'.includes(it.kind)) return s < 3 ? ['write', 'read'][k % 2] : s < 15 ? ['write', 'listen', 'read'][k % 3] : ['write', 'listen'][k % 2];
+  if (isLetter(it)) return s < 15 ? ['write', 'listen', 'read'][k % 3] : ['write', 'listen'][k % 2];
   if (it.kind === 'X') return s < 6 ? ['order', 'speak'][k % 2] : ['dictate', 'speak', 'order'][k % 3];
   const w = canRead(it, have) ? 'spell' : 'choose';
-  return s < 3 ? ['mean', 'choose'][k % 2] : s < 9 ? ['heard', w][k % 2] : ['spell', 'speak', 'heard', 'write'][k % 4];
+  return s < 3 ? ['mean', w][k % 2] : s < 9 ? ['heard', w][k % 2] : ['spell', 'speak', 'heard', 'write'][k % 4];
 }
-const newTypes = it => ({ L: ['read', 'write'], S: ['read', 'write'], M: ['read', 'write'], C: ['read', 'write'], W: ['mean', 'choose'], X: ['order', 'speak'], G: ['cloze', 'cloze'] })[it.kind];
-
+// The gaps between turns grow, so each one is a small act of remembering.
+const LESSON = {
+  letter: [['learn', 0], ['trace', .1], ['listen', .6, 2], ['read', 2.3, 3], ['spot', 4.8], ['write', 7.4], ['listen', 11.2, 4], ['read', 15.1, 4], ['write', 19]],
+  W: [['intro', 0], ['mean', 1.3], ['spell', 4.1], ['choose', 7.2], ['heard', 11.4]],
+  X: [['intro', 0], ['order', 1.2], ['speak', 6.3]], G: [['intro', 0], ['cloze', .1], ['cloze', 5.2]],
+};
 export function steps(p) {
-  const N = p.news, R = p.reviews, have = lettersKnown(state.set.active), out = [];
-  N.forEach((it, i) => {
-    const at = i * 3.2, [a, b] = newTypes(it);
-    out.push({ it, type: 'intro', isNew: true, at }, { it, type: a, isNew: true, at: at + 4.1 }, { it, type: b, isNew: true, last: true, at: at + 9.3 });
-  });
-  const span = Math.max(R.length, N.length * 3.2 + 6);
-  R.forEach(({ it, c }, i) => out.push({ it, type: reviewType(it, c, have), last: true, at: (i + .5) * span / R.length }));
+  const N = p.news, have = lettersKnown(state.set.active), out = []; let at = 0;
+  const weak = p.reviews.filter(shaky), rest = p.reviews.filter(r => !shaky(r));
+  // Warm up with the letters that are still settling: read each, then hear each, then write each.
+  weak.forEach(({ it }, i) => ['read', 'listen', 'write'].forEach((type, k) => out.push({ it, type, last: k === 2, at: at + i * .8 + k * Math.max(2.5, weak.length * .8) * .9 })));
+  if (weak.length) at = Math.min(7, weak.length * 1.6);
+  for (const it of N) { const L = LESSON[isLetter(it) ? 'letter' : it.kind]; L.forEach(([type, d, n], k) => out.push({ it, type, n, isNew: true, last: k === L.length - 1, at: at + d })); at += isLetter(it) ? 4.4 : 2.7; }
+  const end = Math.max(rest.length, ...out.map(s => s.at));
+  rest.forEach(({ it, c }, i) => out.push({ it, type: reviewType(it, c, have), last: true, at: (i + .5) * end / rest.length }));
   return out.sort((a, b) => a.at - b.at);
 }
 
 export function counts(lang) {
   const c = { letters: [0, 0], words: [0, 0], sentences: [0, 0], solid: 0, seen: 0, all: courseOrder[lang].length };
   for (const i of courseOrder[lang]) {
-    const k = 'LSMC'.includes(i.kind) ? 'letters' : i.kind === 'W' ? 'words' : i.kind === 'X' ? 'sentences' : null, cd = card(i.id);
+    const k = isLetter(i) ? 'letters' : i.kind === 'W' ? 'words' : i.kind === 'X' ? 'sentences' : null, cd = card(i.id);
     if (k) { c[k][1]++; if (cd) c[k][0]++; }
     if (cd) { c.seen++; if (cd.s >= 21) c.solid++; }
   }

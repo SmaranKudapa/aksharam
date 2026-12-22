@@ -1,9 +1,21 @@
+import { aksharas } from './script.js';
 // Handwriting: a drawing pad, and a check that compares your ink with the letter's centre line.
-export const FONT = { te: '"Anek Telugu"', sa: '"Anek Devanagari"' };
+export const FONT = { te: '"Noto Sans Telugu"', sa: '"Noto Sans Devanagari"' };
 const G = 64, PAD = 5;
 const cache = new Map();
 
-export const fontsReady = () => Promise.all(Object.entries(FONT).map(([l, f]) => document.fonts.load(`400 100px ${f}`, l === 'te' ? 'క' : 'क')));
+// How each letter is drawn: outline, pen width and pen paths in a 560-unit box. Built from the font, routed by hand.
+let STROKES = { te: {}, sa: {} };
+const strokes_ = fetch('content/strokes.json').then(r => r.json()).then(j => { STROKES = j; }).catch(() => {});
+export const strokesOf = (lang, text) => STROKES[lang][text];
+// What to animate for a text: itself, or its syllables, or the letter and vowel sign inside each syllable.
+export function drawable(lang, text) {
+  if (STROKES[lang][text]) return [{ at: 0, text }];
+  const K = lang === 'te' ? 'క' : 'क', M = lang === 'te' ? 'మ' : 'म';
+  return aksharas(text).flatMap((a, at) => (STROKES[lang][a] ? [a] : [...a].flatMap(ch => [ch, K + ch, M + ch, (lang === 'te' ? 'అ' : 'अ') + ch].filter(t => STROKES[lang][t]).slice(0, 1))).map(t => ({ at, text: t })));
+}
+
+export const fontsReady = () => Promise.all([strokes_, ...Object.entries(FONT).map(([l, f]) => document.fonts.load(`400 100px ${f}`, l === 'te' ? 'క' : 'क'))]);
 
 // Fit any shape to the same 64-pixel box, keeping its proportions.
 function fit(x0, y0, x1, y1) {
@@ -115,34 +127,86 @@ export function judge(ink, text, lang, rivals) {
   return { s, best, ok: best.text === text ? s >= .64 : s >= .74 && best.s - s < .05 };
 }
 
-// The pad itself.
-export function pad(el, { lang, guide = '', onInk } = {}) {
-  const c = document.createElement('canvas'); c.className = 'pad'; c.setAttribute('role', 'img'); c.setAttribute('aria-label', 'Drawing area. Write with a finger, pen or mouse.');
+// The pad: draws the guide, plays the pen animation, and takes ink.
+const SPEED = 330, LIFT = 380, REST = 1300; // units per second along the line, then ms between strokes and before repeating
+const shapes = new Map();
+function prepared(lang, text) {
+  const k = lang + text, d = STROKES[lang][text]; if (!d) return null;
+  if (!shapes.has(k)) shapes.set(k, { w: d.w, path: new Path2D(d.o), lines: d.s.map(f => { const p = []; for (let i = 0; i < f.length; i += 2) p.push([f[i], f[i + 1]]); let n = 0; const at = p.map((q, i) => (n += i ? Math.hypot(q[0] - p[i - 1][0], q[1] - p[i - 1][1]) : 0)); return { p, at, len: n }; }) });
+  return shapes.get(k);
+}
+export function pad(el, { lang, guide = '', dots = false, still = false, onInk } = {}) {
+  const c = document.createElement('canvas'); c.className = 'pad'; c.setAttribute('role', 'img'); c.setAttribute('aria-label', still ? 'Pen animation' : 'Drawing area. Write with a finger, pen or mouse.');
   el.replaceChildren(c);
-  const x = c.getContext('2d'); let strokes = [], cur = null, g = guide;
+  const x = c.getContext('2d'); let strokes = [], cur = null, g = guide, fade = 1, dot = dots, film = null, raf = 0;
   const css = n => { c.style.color = `var(${n})`; return getComputedStyle(c).color; }; // canvas needs a resolved colour
+  const circle = (px, py, r, col) => { x.fillStyle = col; x.beginPath(); x.arc(px, py, r, 0, 7); x.fill(); };
+  function glyph(w, h, r, text, col) { // the letter as a filled shape, from the stroke data or else from the font
+    const s = prepared(lang, text), k = Math.min(w, h) / 560;
+    if (s) { x.setTransform(r * k, 0, 0, r * k, r * (w - 560 * k) / 2, r * (h - 560 * k) / 2); x.fillStyle = col; x.fill(s.path); return s; }
+    let size = h * .62; x.textAlign = 'center'; x.textBaseline = 'alphabetic'; x.fillStyle = col; x.font = `400 ${size}px ${FONT[lang]}`;
+    let m = x.measureText(text); const tw = m.actualBoundingBoxLeft + m.actualBoundingBoxRight; if (tw > w * .8) { size *= w * .8 / tw; x.font = `400 ${size}px ${FONT[lang]}`; m = x.measureText(text); }
+    x.fillText(text, w / 2 + (m.actualBoundingBoxLeft - m.actualBoundingBoxRight) / 2, h / 2 + (m.actualBoundingBoxAscent - m.actualBoundingBoxDescent) / 2);
+    return null;
+  }
+  function number(l, n) { const [a, b] = l.p[0]; circle(a, b, 21, css('--act')); x.fillStyle = css('--on'); x.font = '700 28px "Anek Latin", sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(n, a, b + 2); }
+  function frame(s, t) { // the letter t milliseconds into being drawn
+    x.save(); x.clip(s.path); x.strokeStyle = css('--ink'); x.lineWidth = s.w * 1.3; x.lineCap = x.lineJoin = 'round';
+    let left = t, pen = null, n = 0;
+    for (const l of s.lines) {
+      const need = l.len / SPEED * 1000, d = Math.min(1, left / need) * l.len; n++;
+      x.beginPath(); x.moveTo(...l.p[0]); let q = l.p[0];
+      for (let i = 1; i < l.p.length; i++) {
+        if (l.at[i] <= d) { q = l.p[i]; x.lineTo(...q); continue; }
+        const f = (d - l.at[i - 1]) / (l.at[i] - l.at[i - 1] || 1); q = [l.p[i - 1][0] + (l.p[i][0] - l.p[i - 1][0]) * f, l.p[i - 1][1] + (l.p[i][1] - l.p[i - 1][1]) * f]; x.lineTo(...q); break;
+      }
+      x.stroke(); pen = q; left -= need + LIFT; if (left <= 0) { if (left > -LIFT && n < s.lines.length) pen = s.lines[n].p[0]; break; }
+    }
+    x.restore();
+    if (left > 0) { x.fillStyle = css('--ink'); x.fill(s.path); return; }
+    number(s.lines[n - 1], n); circle(pen[0], pen[1], 25, css('--ink')); circle(pen[0], pen[1], 19, '#ffc02e');
+  }
+  const lasts = s => s.lines.reduce((a, l) => a + l.len / SPEED * 1000 + LIFT, 0);
   function draw() {
     const w = c.clientWidth, h = c.clientHeight, r = devicePixelRatio || 1; if (!w) return;
     if (c.width !== Math.round(w * r)) { c.width = Math.round(w * r); c.height = Math.round(h * r); }
     x.setTransform(r, 0, 0, r, 0, 0); x.clearRect(0, 0, w, h);
-    x.strokeStyle = css('--rule'); x.lineWidth = 1; x.setLineDash([4, 6]);
-    for (const k of [.24, .76]) { x.beginPath(); x.moveTo(0, h * k); x.lineTo(w, h * k); x.stroke(); }
-    x.setLineDash([]);
-    if (g) {
-      let size = h * .62; x.textAlign = 'center'; x.textBaseline = 'alphabetic'; x.fillStyle = css('--guide');
-      x.font = `400 ${size}px ${FONT[lang]}`;
-      let m = x.measureText(g); const tw = m.actualBoundingBoxLeft + m.actualBoundingBoxRight; if (tw > w * .8) { size *= w * .8 / tw; x.font = `400 ${size}px ${FONT[lang]}`; m = x.measureText(g); }
-      x.fillText(g, w / 2 + (m.actualBoundingBoxLeft - m.actualBoundingBoxRight) / 2, h / 2 + (m.actualBoundingBoxAscent - m.actualBoundingBoxDescent) / 2);
+    const shown = film ? film.list[film.k].text : g;
+    if (shown) {
+      x.globalAlpha = film ? 1 : fade; const s = glyph(w, h, r, shown, css('--guide')); x.globalAlpha = 1;
+      if (s && film) frame(s, film.t); else if (s && dot) s.lines.forEach((l, i) => { if (!strokes.length || i >= strokes.length) number(l, i + 1); });
+      x.setTransform(r, 0, 0, r, 0, 0);
     }
+    if (film) return;
     x.strokeStyle = css('--ink'); x.lineWidth = Math.max(7, w * .026); x.lineCap = x.lineJoin = 'round';
     for (const s of strokes) { x.beginPath(); x.moveTo(...s[0]); for (let i = 1; i < s.length; i++) { const [a, b] = s[i - 1], [d, e] = s[i]; x.quadraticCurveTo(a, b, (a + d) / 2, (b + e) / 2); } x.lineTo(...s[s.length - 1]); x.stroke(); }
   }
+  function halt() { if (!film) return; cancelAnimationFrame(raf); const f = film; film = null; draw(); f.done(); }
+  function play(text = g, { loop = false, onStep } = {}) {
+    halt(); const list = drawable(lang, text); if (!list.length) return Promise.resolve(false);
+    strokes = [];
+    return new Promise(done => {
+      film = { list, k: 0, t: 0, done }; onStep?.(list[0]); let last = performance.now();
+      const tick = now => {
+        if (!film) return; if (!c.isConnected) { film = null; return done(); }
+        film.t += Math.min(60, now - last); last = now;
+        const s = prepared(lang, list[film.k].text), end = lasts(s);
+        if (film.t > end + (film.k < list.length - 1 ? 500 : REST)) {
+          if (film.k < list.length - 1) film.k++; else if (loop) film.k = 0; else return halt();
+          film.t = 0; onStep?.(list[film.k]);
+        }
+        draw(); raf = requestAnimationFrame(tick);
+      }; draw(); raf = requestAnimationFrame(tick);
+    });
+  }
   const pos = e => { const b = c.getBoundingClientRect(); return [e.clientX - b.left, e.clientY - b.top]; };
-  c.addEventListener('pointerdown', e => { e.preventDefault(); try { c.setPointerCapture(e.pointerId); } catch { /* synthetic pointer */ } cur = [pos(e)]; strokes.push(cur); draw(); });
-  c.addEventListener('pointermove', e => { if (!cur) return; for (const v of (e.getCoalescedEvents?.() || [])) cur.push(pos(v)); cur.push(pos(e)); draw(); });
-  const up = () => { if (cur) { cur = null; onInk?.(strokes); } };
-  c.addEventListener('pointerup', up); c.addEventListener('pointercancel', up);
-  c.addEventListener('touchmove', e => e.preventDefault(), { passive: false });
+  if (!still) {
+    c.addEventListener('pointerdown', e => { e.preventDefault(); halt(); try { c.setPointerCapture(e.pointerId); } catch { /* synthetic pointer */ } cur = [pos(e)]; strokes.push(cur); draw(); });
+    c.addEventListener('pointermove', e => { if (!cur) return; for (const v of (e.getCoalescedEvents?.() || [])) cur.push(pos(v)); cur.push(pos(e)); draw(); });
+    const up = () => { if (cur) { cur = null; onInk?.(strokes); } };
+    c.addEventListener('pointerup', up); c.addEventListener('pointercancel', up);
+    c.addEventListener('touchmove', e => e.preventDefault(), { passive: false });
+  }
   const ro = new ResizeObserver(draw); ro.observe(c);
-  return { get strokes() { return strokes; }, clear() { strokes = []; draw(); }, undo() { strokes.pop(); draw(); onInk?.(strokes); }, guide(t) { g = t; draw(); }, redraw: draw };
+  return { play, halt, get playing() { return !!film; }, get strokes() { return strokes; }, clear() { halt(); strokes = []; draw(); }, undo() { halt(); strokes.pop(); draw(); onInk?.(strokes); }, guide(t, a = 1, d = false) { halt(); g = t; fade = a; dot = d; draw(); }, redraw: draw };
 }

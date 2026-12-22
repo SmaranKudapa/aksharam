@@ -42,11 +42,13 @@ export function merge(a, b) {
 
 export const track = (l = state.set.active) => state.tracks[l] || { mins: 10, days: {} };
 export function startTrack(l, mins) { state.tracks[l] ||= { mins, days: {}, at: Date.now() }; state.tracks[l].mins = mins; state.set.active = l; save(); }
-export function eraseTrack(l) {
-  delete state.tracks[l]; delete state.best['rush-' + l];
+// Back to Day 1. The language and its minutes stay.
+export function resetTrack(l) {
+  state.tracks[l].days = {}; state.tracks[l].at = Date.now(); delete state.best['rush-' + l];
   for (const k of ['cards', 'own', 'read']) for (const id in state[k]) if (id.startsWith(l)) delete state[k][id];
-  state.set.active = Object.keys(state.tracks)[0] || null; save();
+  save();
 }
+export function resetAll() { state = fresh(); save(); }
 
 // Saved twice: localStorage (instant) and IndexedDB (a spare copy if the first is ever lost or damaged).
 const idb = (mode, f) => new Promise((ok, no) => {
@@ -91,7 +93,8 @@ export function importText(t) {
 }
 
 export const card = id => state.cards[id];
-export function grade(id, g) { state.cards[id] = review(state.cards[id], g); save(); }
+// soon: a brand-new item always comes back the next day, however well it went.
+export function grade(id, g, soon) { const c = state.cards[id] = review(state.cards[id], g); if (soon) { const d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() + 1); c.due = d.getTime(); } save(); }
 const day = () => (track().days[today()] ||= { n: 0, sec: 0, fresh: 0 });
 export function log(sec, isNew) { const d = day(); d.n++; d.sec += Math.min(60, Math.round(sec)); if (isNew) d.fresh++; }
 export function finishDay() { day().done = true; save(); }

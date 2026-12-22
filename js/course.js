@@ -1,5 +1,5 @@
 // Turns the content files into one ordered list of learnable items per language.
-import { VOWELS, CONSONANTS, MARKS, CONJUNCTS, LOOKALIKES } from '../content/letters.js';
+import { VOWELS, CONSONANTS, MARKS, CONJUNCTS, LOOKALIKES, ORDER } from '../content/letters.js';
 import telugu from '../content/telugu.js';
 import sanskrit from '../content/sanskrit.js';
 import { READERS, TWINS } from '../content/readers.js';
@@ -60,6 +60,8 @@ export function example(it) {
 
 export const item = (id, custom) => items[id] || custom?.[id];
 export const courseOrder = order;
+// Letters, signs, marks and joined letters in teaching order.
+export const letterOrder = Object.fromEntries(['te', 'sa'].map(l => { const at = ORDER[l].split(' '); return [l, order[l].filter(i => 'LSMC'.includes(i.kind)).sort((a, b) => at.indexOf(a.text) - at.indexOf(b.text))]; }));
 export const ofKind = (lang, kinds) => order[lang].filter(i => kinds.includes(i.kind));
 export const alphabet = { VOWELS, CONSONANTS, MARKS };
 export const customItem = (lang, text, en) => ({ id: `${lang}:U:${text}`, lang, kind: 'W', own: true, unit: 0, text, en, rom: romanize(text) });

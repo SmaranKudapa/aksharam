@@ -103,8 +103,10 @@ export const LOOKALIKES = {
   sa: ['भमझ', 'घधछ', 'वबक', 'पषय', 'थयध', 'डङइई', 'टठढद', 'रसख', 'तनलग', 'जञच', 'उऊ', 'एऐ', 'ओऔआअ', 'णश', 'हङड', 'फप', 'ऋक'],
 };
 
-// How strokes run. General rules only: teachers and regions differ in detail.
-export const STROKE_TIPS = {
-  te: 'Round body first, small tick on top last.',
-  sa: 'Body first, then the vertical bar, then the line on top.',
+
+// The order letters are taught in. Built so that each new letter opens up as many real words as possible,
+// keeps look-alikes apart, and brings joined letters in only once their halves are familiar.
+export const ORDER = {
+  te: 'అ న ద క కి ప అం కు డ ల వ త మ మా ర ఎ గ కీ ట చ ఏ కే న్న క్క స కె య స్త మ్మ కూ ఇ ప్ప ఉ కో ల్ల బ ధ కొ ఆ శ ద్ర వ్వ ద్ద ళ ళ్ళ చ్చ త్ర కై భ ష హ జ ప్ర స్క న్య స్న ఒ త్త ఈ థ ర్థ ద్య ట్ట ర్య ణ ష్ట ఊ శ్న క్ష ఓ ఐ కౌ ఖ ఔ ఛ ఝ ఫ ఠ ఘ ఢ ఋ కృ ఙ శ్ర ఞ జ్ఞ',
+  sa: 'म त श मा क न द कि व य र भ की प स ह ल अ अः ध कु ग त्र आ ख ष स्त के ण क्ष ठ कू उ प्र क्त कृ ए द्व ज को द्य श्व च छ त्व ब ञ त्त ष्ण श्र र्य ट ष्ट घ इ थ फ न्न औ ह्य न्द्र अं स्य ग्न ई ऊ ओ ऐ ड कै झ ढ त्य कौ ऋ ङ ज्ञ र्म द्ध ह्न श्च स्थ',
 };
