@@ -14,14 +14,14 @@ const add = it => (items[it.id] = it);
 
 for (const lang of ['te', 'sa']) {
   const t = lang === 'te', K = t ? 'క' : 'क';
-  const letters = u => {
+  const letters = u => { // ా is shown on మ, because that is the syllable we have a real recording of
     const out = [];
     for (const [key, tl, ts, dl, ds, hint, unit] of VOWELS) {
       if (unit !== u || !(t ? tl : dl)) continue;
       const rom = t ? key : key.replace('ē', 'e').replace('ō', 'o');
       out.push(add({ id: `${lang}:L:${key}`, lang, kind: 'L', unit, text: t ? tl : dl, rom, hint, vowel: true }));
       const sign = t ? ts : ds;
-      if (sign) out.push(add({ id: `${lang}:S:${key}`, lang, kind: 'S', unit, sign, text: K + sign, rom: romanize(K + sign), key: rom, hint: `${rom} after a consonant` }));
+      if (sign) out.push(add({ id: `${lang}:S:${key}`, lang, kind: 'S', unit, sign, text: (key === 'ā' ? (t ? 'మ' : 'म') : K) + sign, rom: romanize((key === 'ā' ? (t ? 'మ' : 'म') : K) + sign), key: rom, hint: `${rom} after a consonant` }));
     }
     for (const [key, tl, dl, hint, unit] of CONSONANTS)
       if (unit === u && (t ? tl : dl)) out.push(add({ id: `${lang}:L:${key}`, lang, kind: 'L', unit, text: t ? tl : dl, rom: key, hint }));

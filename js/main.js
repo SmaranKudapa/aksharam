@@ -4,7 +4,7 @@ import * as store from './store.js';
 import { plan, langs, reached, counts, known, lettersKnown, showRom, upcoming } from './plan.js';
 import { picture, finished, friend } from './scene.js';
 import { start } from './session.js';
-import { say, canSay, voiceName } from './voice.js';
+import { say, canSay, voiceName, warm } from './voice.js';
 import { pad, normalise, rank, fontsReady } from './ink.js';
 import * as fx from './fx.js';
 import { $, $$, esc, native, mixed, icon, soundBtns, shuffle, plural, toast } from './ui.js';
@@ -49,6 +49,7 @@ function home() {
   const l = S().set.active, done = store.track().days[store.today()]?.done, p = plan(done), n = store.daysDone(), shelf = finished(l, n);
   const words = ofKind(l, ['W']).filter(i => known(i.id)), hi = words.length ? words[Math.random() * words.length | 0] : item(l === 'te' ? 'te:W:నమస్కారం' : 'sa:W:नमस्ते');
   const soon = upcoming(l, 14).filter(i => 'LWSC'.includes(i.kind)).slice(0, 3), at = reached(l);
+  warm([...p.news, ...p.reviews.map(r => r.it), ...ofKind(l, ['L', 'S'])].map(i => [l, i.text]));
   view.innerHTML = `<section class="scene"><div class="pic">${picture(l, n)}</div>
     <div class="side"><div class="greet">${friend(l, done ? 'happy' : '')}<button type="button" class="bubble" id="hi">${native(l, hi.text)}<small hidden>${esc(hi.en)}</small></button></div>
       <h1>${done ? 'Done for today' : `Day ${n + 1}`}</h1>${week()}
@@ -75,7 +76,8 @@ dlg.addEventListener('click', e => { if (e.target === dlg) dlg.close(); });
 function settings() {
   const s = S().set, l = s.active, v = voiceName();
   open(`<h2>Settings</h2>${seg('sm', `${LANGS[l].name}, minutes a day`, MINS, store.track().mins)}${seg('sr', 'English spelling', [['auto', 'Until I know it'], ['always', 'Always'], ['never', 'Never']], s.rom)}${seg('sx', 'Sound effects', [['1', 'On'], ['', 'Off']], s.fx ? '1' : '')}
-    ${v ? seg('sv', 'Voice', [['auto', 'Device'], ['bundled', 'Built-in']], s.voice) : '<p class="mean">No Telugu voice on this device, so the built-in one speaks. Add Telugu in your speech settings for a natural voice.</p>'}
+    ${v ? seg('sv', 'Voice', [['auto', 'Device'], ['bundled', 'Built-in']], s.voice) : '<p class="mean">Anything without a recording uses a computer voice. Adding Telugu in your device’s speech settings makes it sound better.</p>'}
+    <p class="mean">Letters and most Telugu words are spoken by V Bhavya, Kasyap and other <a href="https://lingualibre.org" target="_blank" rel="noopener">Lingua Libre</a> volunteers.</p>
     <div class="row"><button type="button" class="btn quiet" id="copy">Copy backup</button><button type="button" class="btn quiet" id="paste">Restore</button><button type="button" class="btn quiet" id="wipe">Erase ${LANGS[l].name}</button></div><div id="setx"></div>`);
   const on = (n, f) => $$(`[name=${n}]`, dlg).forEach(r => { r.onchange = () => { f(r.value); store.save(); if (n === 'sm') route(); }; }), x = $('#setx');
   on('sm', w => { store.track().mins = +w; }); on('sr', w => { s.rom = w; }); on('sx', w => { s.fx = !!w; fx.good(1); }); on('sv', w => { s.voice = w; say('te', 'నమస్కారం'); });

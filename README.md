@@ -49,12 +49,16 @@ To install on iPhone: open the site in Safari, tap Share, then Add to Home Scree
 
 ## Known limits
 
-- **The bundled voice is a computer voice** (eSpeak NG). It is used only when the device has no Telugu voice. Human recordings are very welcome.
+- **Some audio is still a computer voice.** Every single letter and most Telugu words are real recordings. Sanskrit words, many verb forms and many sentences fall back to the device's Telugu voice or eSpeak NG. Human recordings are very welcome.
 - **The course was drafted with AI help and needs review by fluent speakers.** Please open an issue for anything that sounds off.
 - The handwriting check looks at shape, not stroke order.
 - Speech checking uses the browser's Telugu recognizer, for Sanskrit as well, so treat it as a hint. It may be missing in an installed iPhone app.
 
 Progress stays in your browser. Use Settings, then Copy backup, to move it between devices.
+
+## Voices
+
+Real voices come from [Lingua Libre](https://lingualibre.org) through Wikimedia Commons, all released under CC0: V Bhavya, Kasyap, Divya4232, వీరభద్రుడు (Veeven), Poonam (PashamPoonam), Tmamatha, Dollyrajupslp, Nikhila14 and ప్రశాంతి. Thank you. `audio/people.json` lists every clip. They are streamed from Commons and kept on the device after the first play.
 
 ## License
 
