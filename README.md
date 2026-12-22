@@ -20,7 +20,7 @@ The full course is a solid beginner level, not fluency.
 There is no build step.
 
 ```sh
-git clone <this repo> && cd aksharam
+git clone https://github.com/SmaranKudapa/aksharam && cd aksharam
 npx serve .
 ```
 
