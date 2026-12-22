@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Aksharam</title>
-<meta name="claude:search" content="A daily practice app for learning to read, write and speak Telugu and Sanskrit. You answer short questions, trace and write letters by hand, listen, repeat aloud, and read small stories, with spaced repetition choosing the reviews. It looks like a red doorstep with a white rice-flour dot drawing that grows each day. A language course, flashcard trainer and script tutor.">
+<meta name="claude:search" content="A daily practice app for learning to read, write and speak Telugu and Sanskrit. Each language is its own track. You trace and write letters, listen, repeat aloud and read small stories, with spaced repetition choosing the reviews. Telugu is a red doorstep with a bull calf and a colored dot drawing that grows each day; Sanskrit is a pond with a swan and an opening lotus. A language course, flashcard trainer and script tutor.">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="description" content="Learn to read, write and speak Telugu and Sanskrit, a few minutes a day. Free and open source.">
 <meta name="theme-color" content="#8c2a1f">
@@ -17,11 +17,11 @@
 </head>
 <body>
 <a class="skip" href="#view">Skip to content</a>
-<header class="top"><a class="mark" href="#today"><span class="n te" lang="te">అక్షరం</span><span class="n sa" lang="sa">अक्षरम्</span></a>
-<nav aria-label="Main"><a href="#today">Today</a><a href="#path">Path</a><a href="#play">Play</a><a href="#library">Library</a></nav></header>
-<main id="view"><section class="hero"><div class="in"><div class="say"><h1>Aksharam</h1><p>Loading your practice…</p></div></div></section></main>
+<header class="top"><div id="tracks" role="group" aria-label="Language"></div>
+<nav aria-label="Main"><a href="#home">Home</a><a href="#play">Play</a><a href="#library">Library</a></nav><button type="button" class="ib" id="gear" aria-label="Settings"></button></header>
+<main id="view"></main>
 <div id="session" hidden></div>
-<dialog id="dlg" aria-label="Letter"></dialog>
+<dialog id="dlg" aria-label="Details"></dialog>
 <div id="toast" role="status"></div>
 <noscript><p style="padding:24px">Aksharam needs JavaScript to run its lessons.</p></noscript>
 <script type="module" src="js/main.js"></script>

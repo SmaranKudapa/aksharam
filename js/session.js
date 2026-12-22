@@ -1,38 +1,38 @@
 // The practice screen: one question at a time, immediate feedback, misses come back a few questions later.
-import { LANGS, LOOKALIKES, ofKind, lookup, item, READERS } from './course.js';
+import { LOOKALIKES, ofKind, lookup, item, READERS } from './course.js';
 import { romanize, aksharas, bare } from './script.js';
-import { state, card, grade, log, finishDay, save, daysDone, own, today } from './store.js';
-import { plan, steps, lettersKnown, showRom, known, reached, langs } from './plan.js';
+import { state, card, grade, log, finishDay, save, daysDone, own, today, track } from './store.js';
+import { plan, steps, lettersKnown, showRom, known, reached, langs, upcoming } from './plan.js';
 import { pad, normalise, judge, fontsReady } from './ink.js';
 import { say, stop, canSay, check, canCheck, record, canRecord } from './voice.js';
-import { muggu } from './muggu.js';
+import { picture, friend, stage } from './scene.js';
+import * as fx from './fx.js';
 import { STROKE_TIPS } from '../content/letters.js';
-import { $, $$, esc, native, mixed, icon, soundBtns, shuffle, plural, toast } from './ui.js';
+import { $, $$, esc, native, mixed, icon, soundBtns, shuffle, toast } from './ui.js';
 
-let host, q, i, t0, onExit, tally, answered, total;
-const okWords = ['Right.', 'Yes.', 'Correct.', 'Got it.'];
+let host, q, i, t0, onExit, tally, answered, total, run, hop;
+const QUICK = ['read', 'listen', 'mean', 'heard', 'choose', 'cloze'];
 
 export function start(el, exit, extra) {
-  host = el; onExit = exit; q = steps(plan(extra)); i = 0; answered = 0; total = q.length; tally = {};
-  if (!q.length) { toast('Nothing is due. Come back tomorrow, or raise your daily minutes.'); return false; }
+  host = el; onExit = exit; q = steps(plan(extra)); i = 0; answered = run = 0; total = q.length; tally = {};
+  if (!q.length) { toast('Nothing left for now.'); return false; }
   host.hidden = false; document.body.classList.add('busy');
   host.innerHTML = `<header class="sbar"><button type="button" class="ib" id="quit" aria-label="Stop practicing">${icon('close')}</button><div class="meter" role="progressbar" aria-label="Progress" aria-valuemin="0" aria-valuemax="100"><i></i></div><span id="slang"></span></header><main id="stage" tabindex="-1"></main><footer id="fb" aria-live="polite"></footer>`;
   $('#quit', host).onclick = quit; fontsReady().then(show); return true;
 }
-function quit() { stop(); if (answered >= total / 2 && answered > 5) finishDay(); close(); }
+function quit() { stop(); clearTimeout(hop); if (answered >= total / 2 && answered > 5) finishDay(); close(); }
 function close() { host.hidden = true; host.innerHTML = ''; document.body.classList.remove('busy'); onExit(); }
 
 function show() {
-  stop();
+  stop(); clearTimeout(hop);
   if (i >= q.length) return finish();
   const s = q[i], it = s.it;
   t0 = Date.now(); $('.meter i', host).style.width = `${100 * i / q.length}%`; $('.meter', host).setAttribute('aria-valuenow', Math.round(100 * i / q.length));
-  $('#slang', host).textContent = LANGS[it.lang].name; host.dataset.lang = it.lang;
-  $('#fb', host).className = ''; $('#fb', host).innerHTML = '';
+    $('#fb', host).className = ''; $('#fb', host).innerHTML = '';
   const st = $('#stage', host); st.className = 'st-' + s.type; st.scrollTop = 0;
   (R[s.type] || R.mean)(st, it, s); st.focus({ preventScroll: true });
 }
-const next = () => { i++; show(); };
+const next = () => { clearTimeout(hop); i++; show(); };
 
 // g: 1 missed, 2 needed help, 3 right, 4 easy
 function result(g, { note = '', title } = {}) {
@@ -42,11 +42,14 @@ function result(g, { note = '', title } = {}) {
   if (g === 1 && rep < 3) { q.splice(Math.min(q.length, i + 4), 0, { it, type: s.type, rep: rep + 1, last: s.last, isNew: s.isNew }); s.last = false; }
   if (s.last && !T.done) { T.done = true; grade(it.id, s.isNew ? (T.worst >= 3 ? 3 : 1) : T.worst); }
   log(sec, s.isNew && s.last); save();
-  const fb = $('#fb', host); fb.className = 'on ' + (g === 1 ? 'no' : 'ok');
-  fb.innerHTML = `<div><b>${icon(g === 1 ? 'undo' : 'check')}${title || (g === 1 ? (rep < 3 ? 'Not yet. It will come back in a moment.' : 'Leave it for today. It returns tomorrow.') : g === 2 ? 'Right, with help.' : okWords[answered % okWords.length])}</b>${note ? `<p>${note}</p>` : ''}</div><button type="button" class="btn" id="go">Next</button>`;
+  if (g === 1) { run = 0; fx.miss(); } else fx.good(++run);
+  $('#slang', host).textContent = run > 2 ? `${run} in a row` : '';
+  const fb = $('#fb', host), swift = g > 2 && QUICK.includes(s.type); fb.className = 'on ' + (g === 1 ? 'no' : 'ok');
+  fb.innerHTML = `${friend(it.lang, g === 1 ? '' : 'happy hop')}<div><b>${title || (g === 1 ? 'Not yet' : g === 2 ? 'Got there' : 'Right')}</b>${note ? `<p>${note}</p>` : ''}</div><button type="button" class="btn" id="go">Next</button>`;
   $('#go', fb).onclick = next; $('#go', fb).focus({ preventScroll: true });
+  if (swift) hop = setTimeout(next, it.kind === 'X' || it.kind === 'G' ? 2600 : 1500);
 }
-const answerLine = it => `${native(it.lang, it.text)} <em>${esc(it.rom)}</em>${it.en && it.kind !== 'G' && it.kind !== 'C' ? ` means “${esc(it.en)}”` : ''}`;
+const answerLine = it => `${native(it.lang, it.text)} <em>${esc(it.rom)}</em>${it.en && it.kind !== 'G' && it.kind !== 'C' ? ` ${esc(it.en)}` : ''}`;
 
 const pool = it => {
   const all = ofKind(it.lang, [it.kind]).concat(it.own ? ofKind(it.lang, ['W']) : []).filter(o => o.id !== it.id);
@@ -81,14 +84,14 @@ const R = {
   intro(st, it) {
     if (it.kind === 'G') return grammarIntro(st, it);
     const letter = 'LSMC'.includes(it.kind), W = it.kind === 'X' ? it.text.split(' ') : null;
-    ask(st, `<p class="q">${{ L: 'New letter', S: 'New vowel sign', M: 'New mark', C: 'New joined letter', W: it.own ? 'Your word' : 'New word', X: 'New sentence' }[it.kind]}</p>
-      ${letter ? '' : `<div class="face ${it.kind === 'X' ? 'line' : ''}">${W ? W.map(w => `<button type="button" class="tap" data-w="${esc(w)}">${native(it.lang, w)}</button>`).join(' ') : native(it.lang, it.text)}</div>`}
+    const other = it.lang === 'te' ? 'sa' : 'te', twin = it.kind === 'L' && known(it.id.replace(it.lang, other)) && item(it.id.replace(it.lang, other));
+    const early = letter && ofKind(it.lang, ['L']).filter(x => known(x.id)).length < 3;
+    ask(st, `<p class="q">New ${{ L: 'letter', S: 'vowel sign', M: 'mark', C: 'joined letter', W: 'word', X: 'sentence' }[it.kind]}</p>
+      ${letter ? '' : `<div class="face ${W ? 'line' : ''}">${W ? W.map(w => `<button type="button" class="tap" data-w="${esc(w)}">${native(it.lang, w)}</button>`).join(' ') : native(it.lang, it.text)}</div>`}
       <p class="rom${letter ? ' lead' : ''}">${esc(it.rom)}</p>${soundBtns(it.lang, say1(it), true)}
-      ${letter ? `<p class="mean">${mixed(it.hint)}</p>` : `<p class="mean">${esc(it.en)}</p>`}
-      ${it.kind === 'C' ? `<p class="face small">${native(it.lang, it.ex)}</p>` : ''}
-      ${it.note ? `<p class="note">${mixed(it.note)}</p>` : ''}
-      ${letter ? `<div class="padbox"></div><div class="row"><button type="button" class="btn quiet" id="clr">Clear</button></div><p class="tip">${mixed(STROKE_TIPS[it.lang])}</p>` : `<p class="tip">${W ? 'Tap a word for its meaning. Then say the whole line aloud twice.' : 'Say it aloud twice before you go on.'}</p>`}
-      <div class="row end"><button type="button" class="btn quiet" id="have">I know this already</button><button type="button" class="btn" id="ok">${letter ? 'Traced it' : 'Said it'}</button></div>`);
+      <p class="mean">${letter ? mixed(it.hint) : esc(it.en)}${twin ? ` · ${native(other, twin.text)}` : ''}</p>${it.note ? `<p class="note">${mixed(it.note)}</p>` : ''}
+      ${letter ? `<div class="padbox"></div>${early ? `<p class="tip">${STROKE_TIPS[it.lang]}</p>` : ''}` : ''}
+      <div class="row end">${letter ? `<button type="button" class="ib" id="clr" aria-label="Clear">${icon('undo')}</button>` : ''}<button type="button" class="btn quiet" id="have">I know this</button><button type="button" class="btn" id="ok">Next</button></div>`);
     if (letter) { const p = pad($('.padbox', st), { lang: it.lang, guide: it.text }); $('#clr', st).onclick = () => p.clear(); }
     $$('.tap', st).forEach(b => { b.onclick = () => { const g = lookup(it.lang, b.dataset.w); say(it.lang, bare(b.dataset.w)); b.classList.add('on'); b.dataset.g = g ? g.en : romanize(b.dataset.w); }; });
     $('#ok', st).onclick = next;
@@ -96,16 +99,16 @@ const R = {
     auto(it);
   },
   read(st, it) {
-    ask(st, `<p class="q">Which sound is this?</p><div class="face giant">${native(it.lang, it.text)}</div>`);
-    choice(st, it, options(it, 'rom'), o => `<span>${esc(o.rom)}</span>`, (ok, o) => { auto(it); result(ok ? 3 : 1, { note: ok ? mixed(it.hint) : `This is ${native(it.lang, it.text)} <em>${esc(it.rom)}</em>. You picked <em>${esc(o.rom)}</em>, which is ${native(it.lang, o.text)}.` }); });
+    ask(st, `<p class="q">Which sound?</p><div class="face giant">${native(it.lang, it.text)}</div>`);
+    choice(st, it, options(it, 'rom'), o => `<span>${esc(o.rom)}</span>`, (ok, o) => { auto(it); result(ok ? 3 : 1, { note: ok ? '' : `${native(it.lang, it.text)} <em>${esc(it.rom)}</em>, not ${native(it.lang, o.text)} <em>${esc(o.rom)}</em>` }); });
   },
   listen(st, it) {
-    ask(st, `<p class="q">Find the letter you hear</p>${soundBtns(it.lang, say1(it), true)}<p class="rom">${it.kind === 'C' ? `${esc(it.rom)} in ${esc(romanize(it.ex))}` : esc(it.rom)}</p>`);
-    choice(st, it, options(it, 'text'), o => native(it.lang, o.text), ok => result(ok ? 3 : 1, { note: `${native(it.lang, it.text)} <em>${esc(it.rom)}</em>. ${mixed(it.hint)}` })); auto(it);
+    ask(st, `<p class="q">Find this letter</p>${soundBtns(it.lang, say1(it), true)}<p class="rom">${it.kind === 'C' ? `${esc(it.rom)} in ${esc(romanize(it.ex))}` : esc(it.rom)}</p>`);
+    choice(st, it, options(it, 'text'), o => native(it.lang, o.text), ok => result(ok ? 3 : 1, { note: ok ? '' : `${native(it.lang, it.text)} <em>${esc(it.rom)}</em>` })); auto(it);
   },
   mean(st, it) {
     const r = showRom(it, lettersKnown(it.lang));
-    ask(st, `<p class="q">What does this mean?</p><div class="face">${native(it.lang, it.text)}</div>${r ? `<p class="rom">${esc(it.rom)}</p>` : '<p class="tip">You know every letter here, so the romanization is gone.</p>'}${soundBtns(it.lang, it.text)}`);
+    ask(st, `<p class="q">What does this mean?</p><div class="face">${native(it.lang, it.text)}</div>${r ? `<p class="rom">${esc(it.rom)}</p>` : ''}${soundBtns(it.lang, it.text)}`);
     choice(st, it, options(it, 'en'), o => `<span>${esc(o.en)}</span>`, ok => { auto(it); result(ok ? 3 : 1, { note: answerLine(it) }); });
   },
   heard(st, it) {
@@ -115,7 +118,7 @@ const R = {
   },
   choose(st, it) {
     const have = lettersKnown(it.lang);
-    ask(st, `<p class="q">How do you say this in ${LANGS[it.lang].name}?</p><p class="big">${esc(it.en)}</p>`);
+    ask(st, `<p class="q">Pick the word</p><p class="big">${esc(it.en)}</p>`);
     choice(st, it, options(it, 'text'), o => `${native(it.lang, o.text)}${showRom(o, have) ? `<small>${esc(o.rom)}</small>` : ''}`, ok => { auto(it); result(ok ? 3 : 1, { note: answerLine(it) }); });
   },
   spell(st, it) {
@@ -125,38 +128,38 @@ const R = {
   },
   order(st, it) {
     const right = bare(it.text).split(/\s+/), extra = shuffle(pool(it).flatMap(o => bare(o.text).split(/\s+/))).filter(w => !right.includes(w) && !right.includes(w.replace(/ं$/, 'म्')));
-    tiles(st, it, `Say this in ${LANGS[it.lang].name}`, it.en, right, [...new Set(extra)].slice(0, 2), ' ');
+    tiles(st, it, `Build the sentence`, it.en, right, [...new Set(extra)].slice(0, 2), ' ');
   },
   dictate(st, it) {
     if (!canSay(it.lang, it.text)) return R.order(st, it);
     const right = bare(it.text).split(/\s+/), extra = shuffle(pool(it).flatMap(o => bare(o.text).split(/\s+/))).filter(w => !right.includes(w));
-    tiles(st, it, 'Put together what you hear', '', right, [...new Set(extra)].slice(0, 3), ' '); auto(it);
+    tiles(st, it, 'Build what you hear', '', right, [...new Set(extra)].slice(0, 3), ' '); auto(it);
   },
   write(st, it) {
     const word = it.kind === 'W', cells = word ? aksharas(it.text) : [it.text]; if (cells.length > 4) return R.spell(st, it);
     let at = 0, tries = 0, worst = 4, helped = false; const set = 'LM'.includes(it.kind) ? ofKind(it.lang, ['L']).map(o => o.text) : null;
-    ask(st, `<p class="q">${word ? `Write “${esc(it.en)}”` : 'Write it from memory'}</p><p class="rom lead">${esc(it.rom)}${it.kind === 'C' ? ` <small>as in ${esc(romanize(it.ex))}</small>` : ''}</p>${soundBtns(it.lang, say1(it))}
+    ask(st, `<p class="q">${word ? `Write “${esc(it.en)}”` : 'Write it'}</p><p class="rom lead">${esc(it.rom)}${it.kind === 'C' ? ` <small>as in ${esc(romanize(it.ex))}</small>` : ''}</p>${soundBtns(it.lang, say1(it))}
       ${word ? `<div class="cells">${cells.map(() => '<span></span>').join('')}</div>` : ''}<div class="padbox"></div><p class="verdict" aria-live="polite"></p>
       <div class="row end"><button type="button" class="ib" id="un" aria-label="Undo">${icon('undo')}</button><button type="button" class="btn quiet" id="hint">Show me</button><button type="button" class="btn" id="chk">Check</button></div><button type="button" class="btn quiet" id="mine" hidden>Mine was right</button>`);
     const p = pad($('.padbox', st), { lang: it.lang }), v = $('.verdict', st);
     const mark = () => $$('.cells span', st).forEach((c, k) => { c.className = k < at ? 'done' : k === at ? 'now' : ''; c.innerHTML = k < at ? native(it.lang, cells[k]) : ''; }); mark();
     $('#un', st).onclick = () => { if (tries) p.clear(); else p.undo(); v.textContent = ''; };
-    $('#hint', st).onclick = () => { helped = true; worst = Math.min(worst, 2); p.guide(cells[at]); v.textContent = 'Trace it, then check.'; };
+    $('#hint', st).onclick = () => { helped = true; worst = Math.min(worst, 2); p.guide(cells[at]); v.textContent = 'Trace it.'; };
     $('#mine', st).onclick = () => $('#chk', st).onclick({ mine: true });
     $('#chk', st).onclick = e => {
-      const ink = normalise(p.strokes); if (!ink) { v.textContent = 'Write the letter in the box first.'; return; }
+      const ink = normalise(p.strokes); if (!ink) { v.textContent = 'Write it in the box first.'; return; }
       const { ok, s, best } = judge(ink, cells[at], it.lang, set);
       if (ok || e?.mine) {
         at++; tries = 0;
-        if (at < cells.length) { mark(); p.guide(''); p.clear(); v.textContent = 'Good. Now the next one.'; return; }
+        if (at < cells.length) { mark(); p.guide(''); p.clear(); v.textContent = 'Good. Next one.'; return; }
         mark(); p.guide(cells[cells.length - 1]); $$('.row button, #mine', st).forEach(b => { b.disabled = true; }); auto(it);
-        return result(worst < 2 ? 1 : worst === 2 ? 2 : 3, { note: `${answerLine(it)}. ${e?.mine ? '' : `Shape match ${Math.round(s * 100)}%.`}` });
+        return result(worst < 2 ? 1 : worst === 2 ? 2 : 3, { note: e?.mine ? '' : `${Math.round(s * 100)}% match` });
       }
       tries++;
-      const seems = best && best.text !== cells[at] && best.s > .74 ? ` That looks closer to ${native(it.lang, best.text)} (${esc(romanize(best.text))}).` : '';
+      const seems = best && best.text !== cells[at] && best.s > .74 ? ` That looks like ${native(it.lang, best.text)}.` : '';
       $('#mine', st).hidden = false;
-      if (tries >= 2) { worst = helped && tries < 4 ? 2 : 1; helped = true; p.guide(cells[at]); v.innerHTML = `Here is the shape.${seems} Clear the box and trace it.`; p.clear(); }
-      else v.innerHTML = `Not quite the right shape.${seems} Undo and try once more.`;
+      if (tries >= 2) { worst = helped && tries < 4 ? 2 : 1; helped = true; p.guide(cells[at]); v.innerHTML = `Trace this one.${seems}`; p.clear(); }
+      else v.innerHTML = `Not quite.${seems} Try again.`;
       if (tries >= 4) { $$('.row button, #mine', st).forEach(b => { b.disabled = true; }); result(1, { note: answerLine(it) }); }
     };
     auto(it);
@@ -165,21 +168,21 @@ const R = {
     const r = showRom(it, lettersKnown(it.lang));
     ask(st, `<p class="q">Listen, then say it</p><div class="face ${it.kind === 'X' ? 'line' : ''}">${native(it.lang, it.text)}</div>${r ? `<p class="rom">${esc(it.rom)}</p>` : ''}<p class="mean">${esc(it.en)}</p>${soundBtns(it.lang, it.text, true)}
       <div class="mic"></div><p class="verdict" aria-live="polite"></p>
-      <p class="q2">How did it sound next to the voice?</p><div class="row rate"><button type="button" class="btn quiet" data-g="1">Lost the words</button><button type="button" class="btn quiet" data-g="2">Slow or unsure</button><button type="button" class="btn" data-g="3">Close match</button></div>`);
+      <p class="q2">How close were you?</p><div class="row rate"><button type="button" class="btn quiet" data-g="1">Not close</button><button type="button" class="btn quiet" data-g="2">Almost</button><button type="button" class="btn" data-g="3">Close</button></div>`);
     mic($('.mic', st), $('.verdict', st), it); auto(it);
-    $('.rate', st).onclick = e => { const g = +e.target.dataset?.g; if (g) { $$('.rate button', st).forEach(b => { b.disabled = true; }); result(g, { title: g === 1 ? 'It will come round again shortly.' : g === 2 ? 'Good. Speed comes with repetition.' : 'Good.' }); } };
+    $('.rate', st).onclick = e => { const g = +e.target.dataset?.g; if (g) { $$('.rate button', st).forEach(b => { b.disabled = true; }); result(g); } };
   },
   cloze(st, it) {
     const ds = it.g.d, d = ds[((card(it.id)?.n || 0) + (q[i].last ? 1 : 0) + (q[i].rep || 0)) % ds.length], full = d[0].replace('___', d[1]).replace(/ \([a-z’]+\)/g, '');
     const right = { text: d[1], right: true }, have = lettersKnown(it.lang), rom = t => state.set.rom !== 'never' && showRom({ lang: it.lang, text: bare(t.replace('___', '')) }, have);
     ask(st, `<p class="q">Fill the gap</p><div class="face line">${mixed(d[0]).replace('___', '<span class="gap"></span>')}</div>${rom(d[0]) ? `<p class="rom">${esc(romanize(d[0].replace('___', '…')))}</p>` : ''}<p class="mean">${esc(d[3])}</p>`);
-    choice(st, right, shuffle([right, ...d[2].map(text => ({ text }))]), o => `${native(it.lang, o.text)}${rom(o.text) ? `<small>${esc(romanize(o.text))}</small>` : ''}`, ok => { $('.gap', st).innerHTML = native(it.lang, d[1]); $('.gap', st).classList.add('full'); if (canSay(it.lang, full)) say(it.lang, full); result(ok ? 3 : 1, { note: ok ? '' : `<b>${esc(it.g.t)}.</b> ${mixed(it.g.b.split('. ')[0])}.` }); });
+    choice(st, right, shuffle([right, ...d[2].map(text => ({ text }))]), o => `${native(it.lang, o.text)}${rom(o.text) ? `<small>${esc(romanize(o.text))}</small>` : ''}`, ok => { $('.gap', st).innerHTML = native(it.lang, d[1]); $('.gap', st).classList.add('full'); if (canSay(it.lang, full)) say(it.lang, full); result(ok ? 3 : 1, { note: ok ? '' : esc(it.g.t) }); });
   },
 };
 
 function grammarIntro(st, it) {
-  const d = it.g.d[0];
-  ask(st, `<p class="q">How it works</p><h2>${esc(it.g.t)}</h2><p class="lesson">${mixed(it.g.b)}</p><div class="eg">${mixed(d[0].replace('___', d[1]))}<p>${esc(d[3])}</p>${soundBtns(it.lang, d[0].replace('___', d[1]))}</div><div class="row end"><button type="button" class="btn" id="ok">Try it</button></div>`);
+  const d = it.g.d[0], [, first, more] = it.g.b.match(/^(.*?[.:?]”?)(?:\s+(.*))?$/s) || [0, it.g.b, ''];
+  ask(st, `<p class="q">Pattern</p><h2>${esc(it.g.t)}</h2><div class="eg">${mixed(d[0].replace('___', d[1]))}<p>${esc(d[3])}</p>${soundBtns(it.lang, d[0].replace('___', d[1]))}</div><p class="lesson">${mixed(first)}</p>${more ? `<details class="lesson"><summary>More</summary>${mixed(more)}</details>` : ''}<div class="row end"><button type="button" class="btn" id="ok">Try it</button></div>`);
   $('#ok', st).onclick = next;
 }
 
@@ -197,8 +200,8 @@ function tiles(st, it, title, prompt, right, extra, glue) {
     const got = picked.map(x => x.t), same = got.join('|') === right.join('|');
     // Both languages allow free order before the verb, so accept any order that keeps the last word last.
     const free = glue && prompt && !same && got.length === right.length && got.at(-1) === right.at(-1) && [...got].sort().join() === [...right].sort().join();
-    if (!picked.length) { $('.verdict', st).textContent = 'Tap the tiles in order.'; return; }
-    if (!same && !free && !tries++) { const k = got.findIndex((g, n) => g !== right[n]); $('.verdict', st).textContent = k < 0 ? 'Good so far, but something is missing.' : `The first ${k ? plural(k, 'tile') + ' fit' + (k === 1 ? 's' : '') : 'tile is not right'}. Try again from there.`; picked.splice(Math.max(0, k < 0 ? got.length : k)); draw(); return; }
+    if (!picked.length) { $('.verdict', st).textContent = 'Tap the tiles.'; return; }
+    if (!same && !free && !tries++) { const k = got.findIndex((g, n) => g !== right[n]); $('.verdict', st).textContent = k < 0 ? 'Good so far. Something is missing.' : k ? 'Right up to here. Keep going.' : 'Start again.'; picked.splice(Math.max(0, k < 0 ? got.length : k)); draw(); return; }
     $$('.tile, #chk', st).forEach(b => { b.disabled = true; }); auto(it);
     result(same || free ? (tries ? 2 : 3) : 1, { note: `${native(it.lang, it.text)} <em>${esc(it.rom)}</em>${free ? '. Your order works too.' : glue && !prompt ? `. “${esc(it.en)}”` : ''}` });
   };
@@ -206,31 +209,32 @@ function tiles(st, it, title, prompt, right, extra, glue) {
 
 function mic(box, v, it) {
   const c = canCheck(), r = canRecord();
-  if (!c && !r) { v.textContent = 'The microphone is not available here. Say it aloud and judge by ear.'; return; }
-  box.innerHTML = `${c ? `<button type="button" class="btn quiet" id="mchk">${icon('mic')}Check my speech</button>` : ''}${r ? `<button type="button" class="btn quiet" id="mrec">${icon('mic')}Record and compare</button>` : ''}`;
+  if (!c && !r) { v.textContent = 'Say it aloud.'; return; }
+  box.innerHTML = `${c ? `<button type="button" class="btn quiet" id="mchk">${icon('mic')}Check me</button>` : ''}${r ? `<button type="button" class="btn quiet" id="mrec">${icon('mic')}Record</button>` : ''}`;
   const off = m => { v.textContent = m; };
-  const why = e => /not-allowed|NotAllowed|service/.test(e.message + e.name) ? 'The microphone is blocked here. Say it aloud and judge by ear.' : /no-speech/.test(e.message) ? 'I did not catch that. Try again, a little louder.' : 'Speech checking is not available right now. Judge by ear.';
+  const why = e => /not-allowed|NotAllowed|service/.test(e.message + e.name) ? 'Microphone blocked. Say it aloud.' : /no-speech/.test(e.message) ? 'Didn’t catch that. Try louder.' : 'Not available here. Judge by ear.';
   const b1 = $('#mchk', box), b2 = $('#mrec', box);
   if (b1) b1.onclick = async () => {
     stop(); b1.classList.add('live'); off('Listening…');
-    try { const { heard, score: s } = await check(it.text); v.innerHTML = `Heard ${native('te', heard)} <em>${esc(romanize(heard))}</em>. ${s > .8 ? 'That matches.' : s > .55 ? 'Close. Listen once more and compare.' : 'Quite different. Try the slow version, then repeat.'}`; } catch (e) { off(why(e)); }
+    try { const { heard, score: s } = await check(it.text); v.innerHTML = `Heard ${native('te', heard)} <em>${esc(romanize(heard))}</em>. ${s > .8 ? 'Match!' : s > .55 ? 'Close.' : 'Try it slower.'}`; } catch (e) { off(why(e)); }
     b1.classList.remove('live');
   };
   let rec = null;
   if (b2) b2.onclick = async () => {
-    if (rec) { b2.disabled = true; const blob = await rec.stop(); rec = null; b2.disabled = false; b2.classList.remove('live'); b2.innerHTML = `${icon('mic')}Record again`; off('First the voice, then you.'); await say(it.lang, it.text); const a = new Audio(URL.createObjectURL(blob)); a.play().catch(() => off('Your browser blocked playback.')); return; }
-    stop(); try { rec = await record(); b2.classList.add('live'); b2.innerHTML = 'Stop and compare'; off('Recording…'); } catch (e) { rec = null; off(why(e)); }
+    if (rec) { b2.disabled = true; const blob = await rec.stop(); rec = null; b2.disabled = false; b2.classList.remove('live'); b2.innerHTML = `${icon('mic')}Record again`; off('Voice, then you.'); await say(it.lang, it.text); const a = new Audio(URL.createObjectURL(blob)); a.play().catch(() => off('Your browser blocked playback.')); return; }
+    stop(); try { rec = await record(); b2.classList.add('live'); b2.innerHTML = 'Stop'; off('Recording…'); } catch (e) { rec = null; off(why(e)); }
   };
 }
 
 function finish() {
-  const first = !state.days[today()]?.done; finishDay(); $('.meter i', host).style.width = '100%';
-  const ids = Object.keys(tally), miss = ids.filter(id => tally[id].worst === 1), mine = own(), m = muggu(daysDone(), { fresh: first });
-  const story = langs().flatMap(l => READERS[l].filter(r => r.unit < reached(l) && !state.read[r.id]))[0];
+  const lang = langs()[0], first = !track().days[today()]?.done; finishDay(); $('.meter i', host).style.width = '100%'; fx.cheer();
+  const ids = Object.keys(tally), fresh = ids.map(id => item(id, own())).filter(x => x && q.some(s => s.it.id === x.id && s.isNew) && x.kind !== 'G'), whole = first && stage(daysDone()).done === 0;
+  const story = READERS[lang].filter(r => r.unit < reached(lang) && !state.read[r.id])[0], soon = upcoming(lang, 12).filter(x => x.kind !== 'G' && x.kind !== 'X').slice(0, 3);
   const st = $('#stage', host); st.className = 'st-end'; $('#fb', host).className = ''; $('#fb', host).innerHTML = ''; $('#slang', host).textContent = '';
-  st.innerHTML = `<div class="endart">${m.svg}</div><h2>${first ? 'Today’s dot is joined.' : 'Extra practice done.'}</h2><p class="mean">You worked on ${plural(ids.length, 'item')}${miss.length ? `. ${plural(miss.length, 'item')} slipped and will be back tomorrow.` : ' and missed none.'}</p>
-    ${miss.length ? `<div class="chips">${miss.slice(0, 12).map(id => item(id, mine)).filter(x => x && x.kind !== 'G').map(x => `<button type="button" class="chip" data-say="${esc(say1(x))}" data-l="${x.lang}">${native(x.lang, x.text)}<small>${esc(x.kind === 'W' || x.kind === 'X' ? x.en : x.rom)}</small></button>`).join('')}</div>` : ''}
-    <div class="row end">${story ? `<a class="btn quiet" href="#library" id="story">Read “${esc(story.en)}”</a>` : ''}<button type="button" class="btn quiet" id="more">Do another round</button><button type="button" class="btn" id="fin">Finish</button></div>`;
+  st.innerHTML = `<div class="endart">${picture(lang, daysDone(), { fresh: first })}${friend(lang, 'happy hop')}</div><h2>${whole ? 'Finished!' : first ? `Day ${daysDone()} done` : 'Extra round done'}</h2>
+    ${fresh.length ? `<div class="chips">${fresh.slice(0, 8).map(x => `<button type="button" class="chip" data-say="${esc(say1(x))}" data-l="${x.lang}">${native(x.lang, x.text)}</button>`).join('')}</div>` : ''}
+    ${soon.length ? `<div class="soon"><span>Tomorrow</span>${soon.map(x => native(lang, x.text)).join('')}</div>` : ''}
+    <div class="row end">${story ? '<button type="button" class="btn quiet" id="story">Read a story</button>' : ''}<button type="button" class="btn quiet" id="more">Another round</button><button type="button" class="btn" id="fin">Finish</button></div>`;
   $('#fin', st).onclick = close; $('#more', st).onclick = () => { if (!start(host, onExit, true)) close(); };
   if (story) $('#story', st).onclick = () => { close(); dispatchEvent(new CustomEvent('open-reader', { detail: story.id })); };
 }

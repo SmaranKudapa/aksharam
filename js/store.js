@@ -3,7 +3,7 @@ import { customItem } from './course.js';
 import { review } from './fsrs.js';
 
 const KEY = 'aksharam.v1';
-const fresh = () => ({ v: 1, set: { lang: 'both', mins: 10, voice: 'auto', rom: 'auto', started: false }, cards: {}, days: {}, best: {}, own: {}, read: {}, at: 0 });
+const fresh = () => ({ v: 2, set: { active: null, voice: 'auto', rom: 'auto', fx: true }, tracks: {}, cards: {}, best: {}, own: {}, read: {}, at: 0 });
 export let state = fresh();
 let cloud = null, timer = 0;
 const subs = new Set();
@@ -12,20 +12,40 @@ export const onSync = f => subs.add(f);
 export const today = (t = Date.now()) => { const d = new Date(t); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 
 function hydrate(o) {
-  const f = fresh();
-  return { ...f, ...o, set: { ...f.set, ...(o.set || {}) }, cards: o.cards || {}, days: o.days || {}, best: o.best || {}, own: o.own || {}, read: o.read || {} };
+  const f = fresh(), out = { ...f, ...o, v: 2, set: { ...f.set, ...(o.set || {}) } };
+  for (const k of ['tracks', 'cards', 'best', 'own', 'read']) out[k] = o[k] || {};
+  if (!o.tracks && (Object.keys(out.cards).length || Object.keys(o.days || {}).length)) { // version 1 had one shared calendar
+    const L = o.set?.lang === 'both' || !o.set?.lang ? ['te', 'sa'] : [o.set.lang];
+    out.tracks = Object.fromEntries(L.map(l => [l, { mins: o.set?.mins || 10, days: structuredClone(o.days || {}), at: 1 }]));
+    out.best = o.best?.rush ? Object.fromEntries(L.map(l => ['rush-' + l, o.best.rush])) : {};
+  }
+  delete out.days; delete out.set.lang; delete out.set.mins;
+  if (!out.tracks[out.set.active]) out.set.active = Object.keys(out.tracks)[0] || null;
+  return out;
 }
 
 // Two devices: keep the latest review of each card and the fuller record of each day.
 export function merge(a, b) {
   const [hi, lo] = (a.at || 0) >= (b.at || 0) ? [a, b] : [b, a];
-  const out = hydrate({ ...lo, ...hi });
-  for (const id in lo.cards) if (!hi.cards[id] || lo.cards[id].last > hi.cards[id].last) out.cards = { ...out.cards, [id]: lo.cards[id] };
-  out.days = { ...lo.days, ...hi.days };
-  for (const d in lo.days) if (hi.days[d]) { const x = lo.days[d], y = hi.days[d]; out.days[d] = { n: Math.max(x.n, y.n), sec: Math.max(x.sec, y.sec), fresh: Math.max(x.fresh || 0, y.fresh || 0), done: x.done || y.done }; }
-  out.own = { ...lo.own, ...hi.own }; out.read = { ...lo.read, ...hi.read };
+  const out = hydrate({ ...lo, ...hi, tracks: { ...lo.tracks, ...hi.tracks }, cards: { ...lo.cards, ...hi.cards } });
+  for (const id in lo.cards) if (lo.cards[id].last > out.cards[id].last) out.cards[id] = lo.cards[id];
+  for (const l in lo.tracks) if (hi.tracks[l]) {
+    const x = lo.tracks[l].days, y = hi.tracks[l].days, days = { ...x, ...y };
+    for (const d in x) if (y[d]) days[d] = { n: Math.max(x[d].n, y[d].n), sec: Math.max(x[d].sec, y[d].sec), fresh: Math.max(x[d].fresh || 0, y[d].fresh || 0), done: x[d].done || y[d].done };
+    out.tracks[l] = { ...hi.tracks[l], days };
+  }
+  out.own = { ...lo.own, ...hi.own }; out.read = { ...lo.read, ...hi.read }; out.best = { ...lo.best, ...hi.best };
   for (const k in lo.best) out.best[k] = Math.max(lo.best[k], hi.best[k] || 0);
+  if (!out.tracks[out.set.active]) out.set.active = Object.keys(out.tracks)[0] || null;
   return out;
+}
+
+export const track = (l = state.set.active) => state.tracks[l] || { mins: 10, days: {} };
+export function startTrack(l, mins) { state.tracks[l] ||= { mins, days: {}, at: Date.now() }; state.tracks[l].mins = mins; state.set.active = l; save(); }
+export function eraseTrack(l) {
+  delete state.tracks[l]; delete state.best['rush-' + l];
+  for (const k of ['cards', 'own', 'read']) for (const id in state[k]) if (id.startsWith(l)) delete state[k][id];
+  state.set.active = Object.keys(state.tracks)[0] || null; save();
 }
 
 export function load() {
@@ -49,7 +69,7 @@ export async function connectCloud() {
     if (!snap.exists && snap.metadata?.fromCache) return; // not a trustworthy "empty"
     if (snap.exists) { state = merge(state, hydrate(JSON.parse(snap.data().s))); try { localStorage.setItem(KEY, JSON.stringify(state)); } catch { /* ignore */ } subs.forEach(f => f()); }
     cloud = doc;
-    if (Object.keys(state.cards).length) push();
+    if (Object.keys(state.tracks).length) push();
   } catch { /* offline or signed out */ }
 }
 
@@ -59,14 +79,11 @@ export function importText(t) {
   if (!o || typeof o !== 'object' || !o.cards) throw new Error('not a backup');
   state = merge(state, hydrate(o)); save();
 }
-export function reset() { state = fresh(); save(); }
 
 export const card = id => state.cards[id];
 export function grade(id, g) { state.cards[id] = review(state.cards[id], g); save(); }
-export function log(sec, isNew) {
-  const d = state.days[today()] ||= { n: 0, sec: 0, fresh: 0 };
-  d.n++; d.sec += Math.min(60, Math.round(sec)); if (isNew) d.fresh++;
-}
-export function finishDay() { (state.days[today()] ||= { n: 0, sec: 0, fresh: 0 }).done = true; save(); }
-export const daysDone = () => Object.values(state.days).filter(d => d.done).length;
+const day = () => (track().days[today()] ||= { n: 0, sec: 0, fresh: 0 });
+export function log(sec, isNew) { const d = day(); d.n++; d.sec += Math.min(60, Math.round(sec)); if (isNew) d.fresh++; }
+export function finishDay() { day().done = true; save(); }
+export const daysDone = (l = state.set.active) => Object.values(track(l).days).filter(d => d.done).length;
 export const own = () => Object.fromEntries(Object.values(state.own).map(o => { const i = customItem(o.lang, o.text, o.en); return [i.id, i]; }));

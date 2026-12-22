@@ -6,6 +6,7 @@ export const native = (lang, t, cls = '') => `<span class="n ${lang} ${cls}" lan
 // Any Indic run inside an English sentence gets the right font and language tag.
 export const mixed = t => esc(t).replace(/[\u0C00-\u0C7F\u200c-]*[\u0C00-\u0C7F][\u0C00-\u0C7F\u200c]*/g, m => `<span class="n te" lang="te">${m}</span>`).replace(/[\u0900-\u097F-]*[\u0900-\u097F][\u0900-\u097F]*/g, m => `<span class="n sa" lang="sa">${m}</span>`);
 const I = {
+  gear: '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2.200"/><circle cx="9" cy="17" r="2.200"/>', plus: '<path d="M12 6v12M6 12h12"/>', home: '<path d="M4 11l8-7 8 7v8.500H4z"/><path d="M10 19.500v-5.500h4v5.500"/>',
   sound: '<path d="M4 9.5v5h3.5L12 18.5v-13L7.500 9.500z"/><path d="M15.500 9a4 4 0 0 1 0 6M18 6.500a7.500 7.500 0 0 1 0 11"/>',
   slow: '<circle cx="12" cy="13" r="7.500"/><path d="M12 9v4l2.500 1.500M9.500 2.500h5"/>', close: '<path d="M6 6l12 12M18 6L6 18"/>', back: '<path d="M14.500 5.500L8 12l6.500 6.500"/>',
   mic: '<rect x="9" y="3.500" width="6" height="10.500" rx="3"/><path d="M5.500 11.500a6.500 6.500 0 0 0 13 0M12 18v3"/>', undo: '<path d="M8 5L4 9l4 4"/><path d="M4 9h10a5.500 5.500 0 0 1 0 11h-3"/>', check: '<path d="M5 12.500l4.500 4.500L19 7.500"/>',

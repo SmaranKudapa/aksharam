@@ -150,7 +150,7 @@ export default [
     sentences: [
       ['मम बुभुक्षा अस्ति।', 'I am hungry.'], ['मह्यं संस्कृतं रोचते।', 'I like Sanskrit.'], ['मम महान् आनन्दः।', 'I am very happy.'], ['भयं मास्तु।', 'Don’t be afraid.'], ['अहं श्रान्तः अस्मि।', 'I am tired. (a man speaking)'],
     ],
-    grammar: { t: 'Liking: “to me it shines”', b: 'With रोचते, the person takes the “to” form and the liked thing is the subject: मह्यं संस्कृतं रोचते, “to me Sanskrit is pleasing”. To you: भवते (to a man), भवत्यै (to a woman). Telugu నాకు ఇష్టం works the same way.',
+    grammar: { t: 'Liking: “to me it shines”', b: 'With रोचते, the person takes the “to” form and the liked thing is the subject: मह्यं संस्कृतं रोचते, “to me Sanskrit is pleasing”. To you: भवते (to a man), भवत्यै (to a woman).',
       d: [['___ संस्कृतं रोचते।', 'मह्यं', ['अहं', 'मम'], 'I like Sanskrit.'], ['___ बुभुक्षा अस्ति।', 'मम', ['अहं', 'मह्यं'], 'I am hungry.'], ['अहं ___ अस्मि।', 'श्रान्तः', ['निद्रा', 'भयम्'], 'I am tired. (a man speaking)']] } },
 
   { title: 'Finding the way',

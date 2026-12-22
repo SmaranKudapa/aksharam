@@ -21,14 +21,14 @@ for (const lang of ['te', 'sa']) {
       const rom = t ? key : key.replace('ē', 'e').replace('ō', 'o');
       out.push(add({ id: `${lang}:L:${key}`, lang, kind: 'L', unit, text: t ? tl : dl, rom, hint, vowel: true }));
       const sign = t ? ts : ds;
-      if (sign) out.push(add({ id: `${lang}:S:${key}`, lang, kind: 'S', unit, sign, text: K + sign, rom: romanize(K + sign), key: rom, hint: `The sign for ${rom} when it follows a consonant` }));
+      if (sign) out.push(add({ id: `${lang}:S:${key}`, lang, kind: 'S', unit, sign, text: K + sign, rom: romanize(K + sign), key: rom, hint: `${rom} after a consonant` }));
     }
     for (const [key, tl, dl, hint, unit] of CONSONANTS)
       if (unit === u && (t ? tl : dl)) out.push(add({ id: `${lang}:L:${key}`, lang, kind: 'L', unit, text: t ? tl : dl, rom: key, hint }));
     for (const [key, tl, dl, hint, unit] of MARKS)
       if (unit === u && !(t && key === 'aḥ')) out.push(add({ id: `${lang}:M:${key}`, lang, kind: 'M', unit, text: t ? tl : dl, rom: t ? 'am' : key, hint }));
     for (const [cl, rom, ex, en, unit] of CONJUNCTS[lang])
-      if (unit === u) out.push(add({ id: `${lang}:C:${cl}`, lang, kind: 'C', unit, text: cl, rom, ex, en, hint: `As in ${romanize(ex)}, “${en}”` }));
+      if (unit === u) out.push(add({ id: `${lang}:C:${cl}`, lang, kind: 'C', unit, text: cl, rom, ex, en, hint: `as in ${romanize(ex)}, “${en}”` }));
     return out;
   };
   UNITS[lang].forEach((U, i) => {

@@ -1,9 +1,9 @@
 // Decides what today's practice contains, and which kind of question each item gets.
 import { courseOrder, item, ofKind } from './course.js';
-import { state, card, own, today } from './store.js';
+import { state, card, own, today, track } from './store.js';
 import { parts } from './script.js';
 
-export const langs = () => (state.set.lang === 'both' ? ['te', 'sa'] : [state.set.lang]);
+export const langs = () => [state.set.active];
 export const known = id => !!state.cards[id];
 
 // Which letters have been introduced. Romanization fades word by word as this fills up.
@@ -29,13 +29,11 @@ export const reached = lang => { const next = courseOrder[lang].find(i => !known
 // Reviews first. New material shrinks when reviews pile up, so the day stays the length you chose.
 const REVIEW = 12, NEW = 45; // seconds one item takes in a session, start to finish
 export function plan(extra = false) {
-  const T = state.set.mins * 60, all = due(), reviews = all.slice(0, Math.max(6, Math.floor(T * .75 / REVIEW)));
-  const L = langs(), doneToday = extra ? 0 : (state.days[today()]?.fresh || 0);
-  const room = Math.min(Math.round(state.set.mins * .8), Math.floor((T - reviews.length * REVIEW) / NEW));
-  const fresh = Math.max(all.length > reviews.length ? 0 : L.length, room - doneToday);
-  const each = L.map((l, i) => upcoming(l, Math.floor(fresh / L.length) + (i < fresh % L.length ? 1 : 0)));
-  const news = each.flat();
-  return { reviews, news, each: Object.fromEntries(L.map((l, i) => [l, each[i]])), mins: Math.max(1, Math.round((reviews.length * REVIEW + news.length * NEW) / 60)) };
+  const { mins, days } = track(), T = mins * 60, all = due(), lang = state.set.active;
+  const reviews = all.slice(0, Math.max(6, Math.floor(T * .75 / REVIEW)));
+  const room = Math.min(Math.round(mins * .8), Math.floor((T - reviews.length * REVIEW) / NEW)) - (extra ? 0 : days[today()]?.fresh || 0);
+  const news = upcoming(lang, Math.max(all.length > reviews.length ? 0 : 1, room));
+  return { reviews, news, mins: Math.max(1, Math.round((reviews.length * REVIEW + news.length * NEW) / 60)) };
 }
 
 // Harder question types unlock as the memory gets stronger.
@@ -50,17 +48,13 @@ export function reviewType(it, c, have) {
 const newTypes = it => ({ L: ['read', 'write'], S: ['read', 'write'], M: ['read', 'write'], C: ['read', 'write'], W: ['mean', 'choose'], X: ['order', 'speak'], G: ['cloze', 'cloze'] })[it.kind];
 
 export function steps(p) {
-  const L = langs(), flip = Object.values(state.days).length % 2, out = [];
-  L.forEach((lang, li) => {
-    const base = (L.length > 1 && flip ? 1 - li : li) * 1e4, have = lettersKnown(lang);
-    const N = p.news.filter(i => i.lang === lang), R = p.reviews.filter(r => r.it.lang === lang);
-    N.forEach((it, i) => {
-      const at = i * 3.2, [a, b] = newTypes(it);
-      out.push({ it, type: 'intro', isNew: true, at: base + at }, { it, type: a, isNew: true, at: base + at + 4.1 }, { it, type: b, isNew: true, last: true, at: base + at + 9.3 });
-    });
-    const span = Math.max(R.length, N.length * 3.2 + 6);
-    R.forEach(({ it, c }, i) => out.push({ it, type: reviewType(it, c, have), last: true, at: base + (i + .5) * span / R.length }));
+  const N = p.news, R = p.reviews, have = lettersKnown(state.set.active), out = [];
+  N.forEach((it, i) => {
+    const at = i * 3.2, [a, b] = newTypes(it);
+    out.push({ it, type: 'intro', isNew: true, at }, { it, type: a, isNew: true, at: at + 4.1 }, { it, type: b, isNew: true, last: true, at: at + 9.3 });
   });
+  const span = Math.max(R.length, N.length * 3.2 + 6);
+  R.forEach(({ it, c }, i) => out.push({ it, type: reviewType(it, c, have), last: true, at: (i + .5) * span / R.length }));
   return out.sort((a, b) => a.at - b.at);
 }
 
