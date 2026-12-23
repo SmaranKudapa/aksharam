@@ -94,7 +94,14 @@ export function importText(t) {
 
 export const card = id => state.cards[id];
 // soon: a brand-new item always comes back the next day, however well it went.
-export function grade(id, g, soon) { const c = state.cards[id] = review(state.cards[id], g); if (soon) { const d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() + 1); c.due = d.getTime(); } save(); }
+// miss: mistakes on it this session. They add up in `slip` and fade with each clean session, so items that keep going wrong stand out.
+// mix: the item it was last mistaken for.
+export const TRICKY = 3;
+export function grade(id, g, soon, miss = 0, mix) {
+  const old = state.cards[id], c = state.cards[id] = review(old, g), slip = g > 3 ? 0 : miss < 1 ? Math.max(0, (old?.slip || 0) - 2) : Math.min(5, (old?.slip || 0) + miss);
+  if (slip) { c.slip = slip; if (mix || old?.mix) c.mix = mix || old.mix; }
+  if (slip >= TRICKY) soon = true;
+  if (soon) { const d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() + 1); c.due = d.getTime(); } save(); }
 const day = () => (track().days[today()] ||= { n: 0, sec: 0, fresh: 0 });
 export function log(sec, isNew) { const d = day(); d.n++; d.sec += Math.min(60, Math.round(sec)); if (isNew) d.fresh++; }
 export function finishDay() { day().done = true; save(); }

@@ -1,5 +1,5 @@
 // Works offline after the first visit. Pages and code: newest version first. Fonts and audio: saved copy first.
-const C = 'aksharam-7';
+const C = 'aksharam-8';
 const CORE = ['./', 'css/app.css', 'manifest.webmanifest', 'audio/index.json', 'audio/people.json', 'content/strokes.json', ...['main', 'store', 'course', 'script', 'fsrs', 'plan', 'session', 'ink', 'draw', 'voice', 'scene', 'fx', 'ui'].map(f => `js/${f}.js`), ...['letters', 'telugu', 'sanskrit', 'readers'].map(f => `content/${f}.js`), ...['noto-sans-telugu', 'noto-sans-devanagari', 'latin', 'latin-ext'].map(f => `fonts/${f}.woff2`), 'audio/te-letters.mp3', 'audio/sa-letters.mp3'];
 addEventListener('install', e => e.waitUntil(caches.open(C).then(c => c.addAll(CORE.map(u => new Request(u, { cache: 'reload' })))).then(() => skipWaiting())));
 addEventListener('activate', e => e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== C && k !== 'voices').map(k => caches.delete(k)))).then(() => clients.claim())));

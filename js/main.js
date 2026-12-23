@@ -1,7 +1,7 @@
 import { example, LANGS, UNITS, READERS, TWINS, courseOrder, letterOrder, ofKind, item, alphabet, customItem, lookup } from './course.js';
 import { romanize, bare, aksharas } from './script.js';
 import * as store from './store.js';
-import { plan, langs, reached, counts, known, lettersKnown, showRom, upcoming, storyReady } from './plan.js';
+import { plan, langs, reached, counts, known, lettersKnown, showRom, upcoming, storyReady, tricky } from './plan.js';
 import { picture, finished, friend } from './scene.js';
 import { start } from './session.js';
 import { say, canSay, voiceName, warm } from './voice.js';
@@ -49,13 +49,14 @@ function week() {
 function home() {
   const l = S().set.active, done = store.track().days[store.today()]?.done, p = plan(done), n = store.daysDone(), shelf = finished(l, n);
   const words = ofKind(l, ['W']).filter(i => known(i.id)), hi = words.length ? words[Math.random() * words.length | 0] : item(l === 'te' ? 'te:W:నమస్కారం' : 'sa:W:नमस्ते');
-  const soon = upcoming(l, 14).filter(i => 'LWSC'.includes(i.kind)).slice(0, 3), at = reached(l);
+  const soon = upcoming(l, 14).filter(i => 'LWSC'.includes(i.kind)).slice(0, 3), at = reached(l), hard = tricky(l);
   warm([...p.news, ...p.reviews.map(r => r.it), ...letterOrder[l]].map(i => [l, i.text]));
   view.innerHTML = `<section class="scene"><div class="pic">${picture(l, n)}</div>
     <div class="side"><div class="greet">${friend(l, done ? 'happy' : '')}<button type="button" class="bubble" id="hi">${native(l, hi.text)}<small hidden>${esc(hi.en)}</small></button></div>
       <h1>${done ? 'Done for today' : `Day ${n + 1}`}</h1>${week()}
       <button type="button" class="btn sun" id="start">${done ? 'Practice again' : 'Start'}<small>${p.mins} min</small></button>${install()}
       ${done && soon.length ? `<div class="soon"><span>Tomorrow</span>${soon.map(i => native(l, i.text)).join('')}</div>` : ''}</div></section>
+  ${hard.length ? `<section class="band hard"><h2>Tricky for you</h2><div class="chips">${hard.slice(0, 8).map(r => `<button type="button" class="chip" ${r.it.kind === 'G' ? '' : `data-say="${esc(r.it.text)}" data-l="${l}"`}>${r.it.kind === 'G' ? esc(r.it.en) : native(l, r.it.text)}<small>${esc(r.it.kind === 'W' ? r.it.en : r.it.rom)}</small></button>`).join('')}</div><button type="button" class="btn" id="fix">Learn ${hard.length > 1 ? 'these' : 'it'} again</button></section>` : ''}
   ${shelf.length ? `<section class="band shelf" aria-label="Finished">${shelf.map(x => `<span>${x}</span>`).join('')}</section>` : ''}
   <section class="band alpha"><h2>Letters <small>${letterOrder[l].filter(i => known(i.id)).length} of ${letterOrder[l].length}</small></h2><div class="abc">${letterOrder[l].map(i => { const c = store.card(i.id); return `<button type="button" class="${c ? c.s >= 15 ? 'k3' : c.s >= 3 ? 'k2' : 'k1' : ''}" data-letter="${esc(i.id)}" aria-label="${esc(i.rom)}">${native(l, i.text)}</button>`; }).join('')}</div></section>
   <section class="band" aria-label="Units"><div class="units">${UNITS[l].map((U, i) => {
@@ -63,6 +64,7 @@ function home() {
     return `<button type="button" class="unit${k === its.length ? ' full' : i + 1 === at ? ' now' : i + 1 > at ? ' far' : ''}" data-u="${i}"><i style="height:${100 * k / its.length}%"></i>${native(l, face.text)}<b>${esc(U.title)}</b></button>`;
   }).join('')}</div></section>`;
   $('#start').onclick = () => start($('#session'), route, done);
+  if (hard.length) $('#fix').onclick = () => start($('#session'), route, true, hard);
   $('#hi').onclick = e => { say(l, hi.text); $('small', e.currentTarget).hidden = false; $('.greet .friend').classList.add('happy'); };
   $$('[data-letter]').forEach(b => { b.onclick = () => letterDialog(item(b.dataset.letter)); });
   $$('.unit').forEach(b => { b.onclick = () => unitDialog(l, +b.dataset.u); });

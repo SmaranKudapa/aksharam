@@ -15,6 +15,7 @@ A missed day never undoes anything.
 
 - **Letters first, slowly.** Two or three new letters a day at the 5 and 10 minute settings. Each one is watched, traced, traced again on a fainter guide, written from memory, heard, and picked out of a crowd, nine turns spread over the session. New letters wait if the last ones have not settled.
 - **No word before its letters.** A word appears only once you have learned every letter in it, and you read it before you hear it. The letter order is chosen to open up real words early.
+- **Stuck? It gets taught again.** Miss something twice in a session and the quiz stops to re-teach it, next to whatever you mistook it for. If it keeps going wrong across days it opens the next session, new letters wait, and Home lists it under “Tricky for you”.
 - **Watch the pen.** Every letter and vowel sign has an animation of how it is drawn. The pencil button shows it at any time.
 - **Handwriting.** You trace, then write from memory, and the app compares your strokes with the letter's shape. In a study of adults learning Arabic letters, the group that wrote by hand learned fastest ([Wiley and Rapp, 2021](https://pmc.ncbi.nlm.nih.gov/articles/PMC8641140)).
 - **Speaking.** Listen, repeat, then check your speech or record yourself.
