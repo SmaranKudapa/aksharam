@@ -1,6 +1,5 @@
 Anek Latin: Copyright 2021 The Anek Project Authors (https://github.com/EkType/Anek)
-Noto Sans Telugu: Copyright 2022 The Noto Project Authors (https://github.com/notofonts/telugu)
-Noto Sans Devanagari: Copyright 2022 The Noto Project Authors (https://github.com/notofonts/devanagari)
+Tiro Telugu and Tiro Devanagari Sanskrit: Copyright 2020 The Indigo Project Authors (https://github.com/TiroTypeworks/Indigo)
 
 This Font Software is licensed under the SIL Open Font License, Version 1.1.
 This license is copied below, and is also available with a FAQ at:

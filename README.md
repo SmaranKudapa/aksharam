@@ -68,4 +68,4 @@ Real voices come from [Lingua Libre](https://lingualibre.org) through Wikimedia 
 
 ## License
 
-Code and course content: MIT. Noto Sans Telugu and Noto Sans Devanagari by the Noto Project, and Anek Latin by Ek Type: SIL Open Font License (`fonts/OFL.txt`).
+Code and course content: MIT. Tiro Telugu and Tiro Devanagari Sanskrit (traditional book type) by Tiro Typeworks, and Anek Latin by Ek Type: SIL Open Font License (`fonts/OFL.txt`).

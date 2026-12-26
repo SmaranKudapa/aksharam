@@ -1,6 +1,6 @@
 import { aksharas } from './script.js';
 // Handwriting: a drawing pad, and a check that compares your ink with the letter's centre line.
-export const FONT = { te: '"Noto Sans Telugu"', sa: '"Noto Sans Devanagari"' };
+export const FONT = { te: '"Tiro Telugu"', sa: '"Tiro Devanagari Sanskrit"' };
 const G = 64, PAD = 5;
 const cache = new Map();
 
@@ -78,6 +78,7 @@ function shape(pts) {
 
 function template(text, lang) {
   const k = lang + text;
+  if (!cache.has(k) && STROKES[lang][text]) cache.set(k, normalise(prepared(lang, text).lines.map(l => l.p))); // the pen paths are a cleaner centre line than the thinned letter
   if (!cache.has(k)) { const b = glyphBitmap(text, lang), pts = b ? thin(b) : []; cache.set(k, pts.length ? shape(pts) : null); }
   return cache.get(k);
 }
@@ -132,7 +133,7 @@ const SPEED = 330, LIFT = 380, REST = 1300; // units per second along the line, 
 const shapes = new Map();
 function prepared(lang, text) {
   const k = lang + text, d = STROKES[lang][text]; if (!d) return null;
-  if (!shapes.has(k)) shapes.set(k, { w: d.w, path: new Path2D(d.o), lines: d.s.map(f => { const p = []; for (let i = 0; i < f.length; i += 2) p.push([f[i], f[i + 1]]); let n = 0; const at = p.map((q, i) => (n += i ? Math.hypot(q[0] - p[i - 1][0], q[1] - p[i - 1][1]) : 0)); return { p, at, len: n }; }) });
+  if (!shapes.has(k)) shapes.set(k, { w: d.w, path: new Path2D(d.o), lines: d.s.map(f => { const p = []; for (let i = 0; i < f.length; i += 3) p.push([f[i], f[i + 1], f[i + 2]]); let n = 0; const at = p.map((q, i) => (n += i ? Math.hypot(q[0] - p[i - 1][0], q[1] - p[i - 1][1]) : 0)); return { p, at, len: n }; }) });
   return shapes.get(k);
 }
 export function pad(el, { lang, guide = '', dots = false, still = false, onInk } = {}) {
@@ -150,21 +151,22 @@ export function pad(el, { lang, guide = '', dots = false, still = false, onInk }
     return null;
   }
   function number(l, n) { const [a, b] = l.p[0]; circle(a, b, 21, css('--act')); x.fillStyle = css('--on'); x.font = '700 28px "Anek Latin", sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(n, a, b + 2); }
-  function frame(s, t) { // the letter t milliseconds into being drawn
-    x.save(); x.clip(s.path); x.strokeStyle = css('--ink'); x.lineWidth = s.w * 1.3; x.lineCap = x.lineJoin = 'round';
+  function frame(s, t) { // the letter t milliseconds into being drawn; the pen is as wide as the letter is at each point
+    x.save(); x.clip(s.path); x.strokeStyle = css('--ink'); x.lineCap = 'round';
+    const seg = (a, b, w) => { x.lineWidth = w * 1.22; x.beginPath(); x.moveTo(a[0], a[1]); x.lineTo(b[0], b[1]); x.stroke(); };
     let left = t, pen = null, n = 0;
     for (const l of s.lines) {
-      const need = l.len / SPEED * 1000, d = Math.min(1, left / need) * l.len; n++;
-      x.beginPath(); x.moveTo(...l.p[0]); let q = l.p[0];
+      const need = l.len / SPEED * 1000, d = Math.min(1, left / need) * l.len; n++; let q = l.p[0];
       for (let i = 1; i < l.p.length; i++) {
-        if (l.at[i] <= d) { q = l.p[i]; x.lineTo(...q); continue; }
-        const f = (d - l.at[i - 1]) / (l.at[i] - l.at[i - 1] || 1); q = [l.p[i - 1][0] + (l.p[i][0] - l.p[i - 1][0]) * f, l.p[i - 1][1] + (l.p[i][1] - l.p[i - 1][1]) * f]; x.lineTo(...q); break;
+        const a = l.p[i - 1], b = l.p[i];
+        if (l.at[i] <= d) { seg(a, b, b[2]); q = b; continue; }
+        const f = (d - l.at[i - 1]) / (l.at[i] - l.at[i - 1] || 1); q = [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f]; seg(a, q, a[2]); break;
       }
-      x.stroke(); pen = q; left -= need + LIFT; if (left <= 0) { if (left > -LIFT && n < s.lines.length) pen = s.lines[n].p[0]; break; }
+      pen = q; left -= need + LIFT; if (left <= 0) { if (left > -LIFT && n < s.lines.length) pen = s.lines[n].p[0]; break; }
     }
     x.restore();
     if (left > 0) { x.fillStyle = css('--ink'); x.fill(s.path); return; }
-    number(s.lines[n - 1], n); circle(pen[0], pen[1], 25, css('--ink')); circle(pen[0], pen[1], 19, '#ffc02e');
+    number(s.lines[n - 1], n); circle(pen[0], pen[1], 21, css('--ink')); circle(pen[0], pen[1], 15, '#ffc02e');
   }
   const lasts = s => s.lines.reduce((a, l) => a + l.len / SPEED * 1000 + LIFT, 0);
   function draw() {
