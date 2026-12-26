@@ -97,7 +97,7 @@ export function paperTest(el) {
     const it = list[i], st = r.status, mark = st === 'right' ? 'good' : st === 'unsure' ? '' : 'bad';
     const why = st === 'missing' ? 'Not found' : st === 'wrong' && r.marks ? r.marks.map(m => `<span class="${m.ok ? 'g' : 'b'}">${native(lang, m.text)}</span>`).join('') : st === 'wrong' && r.best && r.best !== it.text ? `Looks like ${native(lang, r.best)}` : st === 'wrong' ? 'Not quite' : '';
     return `<li><button type="button" class="mk ${mark}" data-i="${i}" aria-label="${i + 1}: ${esc(it.rom)}, ${st === 'right' ? 'right' : st === 'unsure' ? 'not marked' : 'wrong'}. Tap to change.">
-      <b class="no">${i + 1}</b><span class="n ${lang} ans" lang="${lang}">${esc(it.text)}</span><em>${esc(it.rom)}</em><span class="why">${r.changed ? 'Changed by you' : why}</span><span class="tick">${st === 'right' ? icon('check') : st === 'unsure' ? '' : icon('close')}</span></button></li>`;
+      <b class="no">${i + 1}</b><span class="n ${lang} ans" lang="${lang}">${esc(it.text)}</span><em>${esc(it.rom)}</em><span class="why">${r.changed ? 'Changed by you' : why}</span><span class="mt">${st === 'right' ? icon('check') : st === 'unsure' ? '' : icon('close')}</span></button></li>`;
   }
 
   function drawShot() {
