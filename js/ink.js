@@ -98,13 +98,37 @@ export function normalise(strokes) {
   const pts = thin(g); return pts.length > 5 ? shape(pts) : null;
 }
 
+// The same centre line from a picture of ink (for example a crop of a photo): 1 is ink, 0 is paper.
+export function fromBitmap(bits, w, h) {
+  let x0 = 1e9, y0 = 1e9, x1 = -1, y1 = -1;
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (bits[y * w + x]) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+  if (x1 < 0 || Math.max(x1 - x0, y1 - y0) < 6) return null;
+  const { s, ox, oy } = fit(x0, y0, x1 + 1, y1 + 1), cov = new Float32Array(G * G), cnt = new Float32Array(G * G);
+  for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) { // share of each small square that is ink
+    const gx = Math.floor((x + .5) * s + ox), gy = Math.floor((y + .5) * s + oy); if (gx < 0 || gy < 0 || gx >= G || gy >= G) continue;
+    const k = gy * G + gx; cnt[k]++; if (bits[y * w + x]) cov[k]++;
+  }
+  let g = new Uint8Array(G * G), on = 0;
+  for (let i = 0; i < G * G; i++) if (cnt[i] && cov[i] / cnt[i] > (s > 1 ? .5 : .2)) { g[i] = 1; on++; }
+  // A thin pen line can shrink to broken dots: thicken it by a pixel so the centre line stays joined.
+  let edge = 0; for (let i = 0; i < G * G; i++) if (g[i] && (!g[i - 1] || !g[i + 1] || !g[i - G] || !g[i + G])) edge++;
+  if (on && edge / on > .7) { const d = new Uint8Array(G * G); for (let y = 0; y < G; y++) for (let x = 0; x < G; x++) if (g[y * G + x]) for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) { const a = x + i, b = y + j; if (a >= 0 && b >= 0 && a < G && b < G) d[b * G + a] = 1; } g = d; }
+  const pts = thin(g); return pts.length > 5 ? shape(pts) : null;
+}
+
 // Share of points in a that have a partner in b: close by, and running the same way.
-const FREE = 1.5, TOL = 6, TURN = 3;
+const FREE = 1.5, TOL = 6, TURN = 3, CELL = 8;
 function agree(a, b) {
+  const cols = Math.ceil(80 / CELL) + 2, grid = new Map(); // b's points sorted into 8-pixel squares, so each point only looks nearby
+  const cell = v => Math.min(cols - 1, Math.max(0, Math.floor(v / CELL) + 1));
+  for (const p of b) { const k = cell(p[1]) * cols + cell(p[0]); let l = grid.get(k); if (!l) grid.set(k, l = []); l.push(p); }
   let sum = 0;
   for (const [x, y, t] of a) {
-    let m = 99;
-    for (const [u, v, r] of b) { const dx = u - x, dy = v - y, q = dx * dx + dy * dy; if (q < 64) { const c = Math.sqrt(q) + TURN * (1 - Math.cos(t - r)) / 2; if (c < m) m = c; } }
+    let m = 99; const gx = cell(x), gy = cell(y);
+    for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) {
+      const l = grid.get((gy + j) * cols + gx + i); if (!l) continue;
+      for (const [u, v, r] of l) { const dx = u - x, dy = v - y, q = dx * dx + dy * dy; if (q < 64) { const c = Math.sqrt(q) + TURN * (1 - Math.cos(t - r)) / 2; if (c < m) m = c; } }
+    }
     sum += Math.max(0, 1 - Math.max(0, m - FREE) / TOL);
   }
   return sum / a.length;
@@ -112,21 +136,45 @@ function agree(a, b) {
 
 // 0 to 1. Needs both: the letter's line is covered, and little ink strays from it.
 // Writing a little wide or tall is fine: the ink may stretch by up to a third to fit.
-export function score(ink, text, lang) {
-  const t = template(text, lang); if (!ink || !t) return 0;
-  const lim = r => Math.min(1.34, Math.max(.75, r)), sx = lim(t.w / ink.w), sy = lim(t.h / ink.h);
-  const cx = t.x0 + t.w / 2, cy = t.y0 + t.h / 2, ix = ink.x0 + ink.w / 2, iy = ink.y0 + ink.h / 2;
-  const p = ink.pts.map(([x, y, a]) => [(x - ix) * sx + cx, (y - iy) * sy + cy, a]);
-  const cover = agree(t.pts, p), clean = agree(p, t.pts);
-  return 2 * cover * clean / (cover + clean || 1);
+// loose: also try the ink slanted or turned a little, as handwriting on paper often is.
+const LOOSE = [[0, 0], [.18, 0], [-.18, 0], [0, .1], [0, -.1], [.3, 0], [-.3, 0], [.18, .08], [-.18, -.08], [0, .18], [0, -.18]];
+function tilt(ink, sh, rot) {
+  if (!sh && !rot) return ink;
+  const c = Math.cos(rot), s = Math.sin(rot), ox = ink.x0 + ink.w / 2, oy = ink.y0 + ink.h / 2;
+  const pts = ink.pts.map(([x, y, t]) => {
+    const dx = x - ox + sh * (oy - y), dy = y - oy, a = t / 2, ux = Math.cos(a) - sh * Math.sin(a), uy = Math.sin(a);
+    return [dx * c - dy * s, dx * s + dy * c, 2 * (Math.atan2(uy, ux) + rot)];
+  });
+  const xs = pts.map(p => p[0]), ys = pts.map(p => p[1]), x0 = Math.min(...xs), y0 = Math.min(...ys);
+  return { pts, x0, y0, w: Math.max(6, Math.max(...xs) - x0), h: Math.max(6, Math.max(...ys) - y0) };
 }
-export const rank = (ink, list, lang) => list.map(text => ({ text, s: score(ink, text, lang) })).sort((a, b) => b.s - a.s);
+export function score(ink, text, lang, loose = false) {
+  const t = template(text, lang); if (!ink || !t) return 0;
+  let best = 0;
+  for (const [sh, rot] of loose ? LOOSE : LOOSE.slice(0, 1)) {
+    const k = tilt(ink, sh, rot), lim = r => Math.min(1.34, Math.max(.75, r)), sx = lim(t.w / k.w), sy = lim(t.h / k.h);
+    const cx = t.x0 + t.w / 2, cy = t.y0 + t.h / 2, ix = k.x0 + k.w / 2, iy = k.y0 + k.h / 2;
+    const p = k.pts.map(([x, y, a]) => [(x - ix) * sx + cx, (y - iy) * sy + cy, a]);
+    const cover = agree(t.pts, p), clean = agree(p, t.pts), f = 2 * cover * clean / (cover + clean || 1);
+    if (f > best) best = f;
+  }
+  return best;
+}
+export const rank = (ink, list, lang, loose) => list.map(text => ({ text, s: score(ink, text, lang, loose) })).sort((a, b) => b.s - a.s);
 // Right letter: best match, or a near tie with it. Joined letters have no rivals list, so only the score counts.
 export function judge(ink, text, lang, rivals) {
   const s = score(ink, text, lang); if (!rivals) return { ok: s >= .7, s };
   const top = rank(ink, rivals, lang), best = top[0];
   return { s, best, ok: best.text === text ? s >= .64 : s >= .74 && best.s - s < .05 };
 }
+// The same question for a photo of paper, where the writing is freer and the picture rougher.
+// nudge(text) can add or take a little from a candidate, for things the centre line misses (dots).
+export function judgePaper(ink, text, lang, rivals, nudge = () => 0, gap = PAPER.gap) {
+  const quick = rank(ink, [...new Set([text, ...rivals])], lang).slice(0, 8).map(r => r.text); // a quick look first, then a careful one at the closest few
+  const top = rank(ink, [...new Set([text, ...quick])], lang, true).map(r => ({ ...r, s: r.s + nudge(r.text) })).sort((a, b) => b.s - a.s), mine = top.find(r => r.text === text), best = top[0];
+  return { s: mine.s, best, top: top.slice(0, 3), ok: mine.s >= PAPER.min && best.s - mine.s < gap };
+}
+export const PAPER = { min: .55, gap: .05 };
 
 // The pad: draws the guide, plays the pen animation, and takes ink.
 const SPEED = 330, LIFT = 380, REST = 1300; // units per second along the line, then ms between strokes and before repeating

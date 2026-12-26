@@ -7,6 +7,7 @@ import { start } from './session.js';
 import { say, canSay, voiceName, warm } from './voice.js';
 import { pad, normalise, rank, fontsReady } from './ink.js';
 import { drawBtn } from './draw.js';
+import { paperTest } from './papertest.js';
 import * as fx from './fx.js';
 import { $, $$, esc, native, mixed, icon, soundBtns, shuffle, plural, toast } from './ui.js';
 
@@ -99,6 +100,7 @@ function playView() {
   view.innerHTML = `<section class="band top"><h1>Play</h1><div class="games">
     <button type="button" class="game slate" data-g="slate"><span class="demo">${native(l, big[0].text)}</span><b>Slate</b><span>Write a letter, see what it reads</span></button>
     <button type="button" class="game rush" data-g="rush"><span class="demo num">60</span><b>Sixty seconds</b><span>${b ? `Best: ${b}` : 'Beat the clock'}</span></button>
+    <button type="button" class="game paper" data-g="paper"><span class="demo">${native(l, big[1].text)}${icon('camera')}</span><b>On paper</b><span>Hear it, write it on paper, snap a photo</span></button>
     ${both ? `<button type="button" class="game twins" data-g="twins"><span class="demo">${native('te', 'నది')}${native('sa', 'नदी')}</span><b>Twins</b><span>Match the shared words</span></button>` : ''}</div></section>`;
   $$('.game').forEach(g => { g.onclick = () => {
     cleanup?.(); cleanup = null;
@@ -107,6 +109,7 @@ function playView() {
   }; });
 }
 const GAMES = {
+  paper(el) { cleanup = paperTest(el); },
   slate(el) {
     let p; const l = langs()[0], list = () => [...ofKind(l, ['L']), ...ofKind(l, ['C'])];
     const draw = () => {
